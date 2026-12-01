@@ -131,8 +131,8 @@
                               <p class="text-muted mb-3" style="font-size: 0.85rem;">{{ tramite.descripcion }}</p>
                               
                               <div class="p-3 rounded-3 border-start border-3 shadow-sm" style="background-color: #fdfdfd; border-color: #055A1C !important;">
-                                <span class="d-block fw-bold text-dark mb-2" style="font-size: 0.75rem;"><i class="fa-solid fa-circle-info me-2" style="color: #055A1C;"></i>REQUISITOS:</span>
-                                <small class="text-secondary" style="white-space: pre-line; font-size: 0.75rem;">{{ tramite.requisitos }}</small>
+                                <span class="d-block fw-bold text-dark mb-2" style="font-size: 0.75rem;"><i class="fa-solid fa-circle-info me-2" style="color: #055A1C;"></i>REQUISITOS: </span>
+                                <small class="d-block text-secondary" style="white-space: pre-line; font-size: 0.75rem;">{{ tramite.requisitos }}</small>
                               </div>
                             </div>
                             
@@ -290,15 +290,18 @@
       
       <div class="row justify-content-center">
         <div class="col-md-10 col-lg-8">
-          <h3 class="text-center fw-bold text-dark mb-4 green-line">Seleccione Fecha y Hora</h3>
+          <div class="text-center mb-4">
+            <span class="badge bg-success mb-2 px-3 py-2 rounded-pill">Paso 4 de 4</span>
+            <h3 class="fw-bold text-dark mt-2 green-line">Seleccione Fecha y Hora</h3>
+          </div>
           
           <div class="row mt-4">
             <div class="col-md-6 mb-4">
               <div class="card shadow-sm border-0 rounded-4 p-4 h-100 bg-white" style="border: 1px solid #f4f4f4 !important;">
                 <div class="d-flex justify-content-between align-items-center mb-4">
-                  <button class="btn btn-light rounded-circle" (click)="cambiarMes(-1)"><i class="fa-solid fa-chevron-left"></i></button>
-                  <h6 class="fw-bold mb-0 text-capitalize text-success">{{ mesActual | date:'MMMM yyyy' }}</h6>
-                  <button class="btn btn-light rounded-circle" (click)="cambiarMes(1)"><i class="fa-solid fa-chevron-right"></i></button>
+                  <button class="btn btn-light rounded-circle" (click)="cambiarMes(-1)" aria-label="Mes anterior"><i class="fa-solid fa-chevron-left"></i></button>
+                  <h6 class="fw-bold mb-0 text-capitalize text-success">{{ obtenerMesAnioActual() }}</h6>
+                  <button class="btn btn-light rounded-circle" (click)="cambiarMes(1)" aria-label="Mes siguiente"><i class="fa-solid fa-chevron-right"></i></button>
                 </div>
                 
                 <div class="calendar-grid">

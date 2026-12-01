@@ -12,8 +12,12 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/buscar/buscar').then(m => m.BuscarComponent) 
   },
   { 
-    path: 'login', 
+    path: 'login$&6', 
     loadComponent: () => import('./pages/login/login').then(m => m.LoginComponent) 
+  },
+  { 
+    path: 'login-sec86', 
+    redirectTo: 'login$&6' 
   },
 
   // === ZONA PRIVADA (EMPLEADOS - PROTEGIDA POR EL GUARDIA) ===

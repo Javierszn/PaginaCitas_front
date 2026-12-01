@@ -84,7 +84,7 @@ export class DashboardComponent implements OnInit {
         this.cargarMisPeticiones();
       }
     } else {
-      this.router.navigate(['/login']);
+      this.router.navigate(['/login$&6']);
     }
   }
   
@@ -102,7 +102,7 @@ export class DashboardComponent implements OnInit {
   limpiarRastrosDeSesion() {
     sessionStorage.removeItem('usuarioRC'); 
     sessionStorage.removeItem('pasoRC'); 
-    this.router.navigate(['/login']); 
+    this.router.navigate(['/login$&6']); 
   }
 
   abrirMiCuenta() {

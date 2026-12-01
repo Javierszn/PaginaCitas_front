@@ -5,7 +5,7 @@ export const authGuard: CanActivateFn = (route) => {
   const router = inject(Router);
   const sessionUser = sessionStorage.getItem('usuarioRC');
 
-  if (!sessionUser) return router.createUrlTree(['/login']);
+  if (!sessionUser) return router.createUrlTree(['/login$&6']);
 
   try {
     const usuario = JSON.parse(sessionUser);
@@ -20,6 +20,6 @@ export const authGuard: CanActivateFn = (route) => {
   } catch {
     sessionStorage.removeItem('usuarioRC');
     sessionStorage.removeItem('pasoRC');
-    return router.createUrlTree(['/login']);
+    return router.createUrlTree(['/login$&6']);
   }
 };

@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { ApiService } from '../../api.service';
 import { AlertService } from '../../alert.service';
-import { ordenarSedesParaMostrar } from '../../sede-utils';
+import { ordenarSedesParaMostrar, formatearDireccionSede } from '../../sede-utils';
 import jsPDF from 'jspdf';
 import { environment } from '../../../environments/environment';
 import { finalize } from 'rxjs';
@@ -31,6 +31,8 @@ export class AgendarComponent implements OnInit, OnDestroy {
   diasSemana = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
   diasBloqueados: string[] = [];
   diasInhabilesAdmin: any[] = [];
+  fechaInicioAgenda: string = '';
+  fechaFinAgenda: string = '';
 
   widgetIdAgendar: number | null = null;
 
@@ -124,7 +126,18 @@ export class AgendarComponent implements OnInit, OnDestroy {
   abrirAlerta(titulo: string, mensaje: string, icono: string = 'info') { this.alertService.mostrarAlerta(titulo, mensaje, icono); }
   abrirConfirmacion(titulo: string, mensaje: string, accion: () => void) { this.alertService.mostrarConfirmacion(titulo, mensaje, accion); }
 
-  cargarReglasCalendario() { this.api.getReglasCalendario().subscribe({ next: (res: any) => { this.diasInhabilesAdmin = res.diasInhabiles || []; this.diasBloqueados = this.diasInhabilesAdmin.map((d: any) => d.fecha.split('T')[0]); this.generarCalendario(); this.cdr.detectChanges(); } }); }
+  cargarReglasCalendario() {
+    this.api.getReglasCalendario().subscribe({
+      next: (res: any) => {
+        this.diasInhabilesAdmin = res.diasInhabiles || [];
+        this.diasBloqueados = this.diasInhabilesAdmin.map((d: any) => d.fecha.split('T')[0]);
+        this.fechaInicioAgenda = res.rango?.fechaInicio ? String(res.rango.fechaInicio).split('T')[0] : '';
+        this.fechaFinAgenda = res.rango?.fechaFin ? String(res.rango.fechaFin).split('T')[0] : '';
+        this.generarCalendario();
+        this.cdr.detectChanges();
+      }
+    });
+  }
   soloNumeros(event: any) { const charCode = (event.which) ? event.which : event.keyCode; if (charCode < 48 || charCode > 57) { event.preventDefault(); } }
   normalizarTelefonoLocal() { this.ciudadano.telefono = (this.ciudadano.telefono || '').replace(/\D/g, '').slice(0, 10); }
   obtenerTelefonoCompleto() { return `${this.ladaSeleccionada}${(this.ciudadano.telefono || '').replace(/\D/g, '')}`; }
@@ -150,7 +163,11 @@ export class AgendarComponent implements OnInit, OnDestroy {
   cargarSedes() {
     this.api.getSedes().subscribe({
       next: (datos: any) => {
-        this.sedes = ordenarSedesParaMostrar(datos);
+        const normalizadas = (datos || []).map((sede: any) => ({
+          ...sede,
+          direccion: formatearDireccionSede(sede.direccion)
+        }));
+        this.sedes = ordenarSedesParaMostrar(normalizadas);
         this.cdr.detectChanges();
       }
     });
@@ -208,7 +225,34 @@ export class AgendarComponent implements OnInit, OnDestroy {
   irAPaso4() { this.pasoActual = 4; this.cargarReglasCalendario(); this.iniciarCuentaRegresiva(); history.pushState({ paso: 4 }, '', ''); this.cdr.detectChanges(); this.renderCaptchaAgendar(); }
   cambiarMes(delta: number) { this.mesActual = new Date(this.mesActual.getFullYear(), this.mesActual.getMonth() + delta, 1); this.generarCalendario(); }
 
-  generarCalendario() { const year = this.mesActual.getFullYear(); const month = this.mesActual.getMonth(); const primerDia = new Date(year, month, 1); const ultimoDia = new Date(year, month + 1, 0); this.diasMes = []; for (let i = 0; i < primerDia.getDay(); i++) { this.diasMes.push({ vacio: true }); } const hoy = new Date(); hoy.setHours(0, 0, 0, 0); for (let i = 1; i <= ultimoDia.getDate(); i++) { const fecha = new Date(year, month, i); const fechaStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`; const esFinde = fecha.getDay() === 0 || fecha.getDay() === 6; const esInhabil = this.diasBloqueados.includes(fechaStr); const yaPaso = fecha < hoy; let seleccionado = false; if (this.fechaSeleccionada === fechaStr) seleccionado = true; const activo = !esFinde && !yaPaso && !esInhabil; this.diasMes.push({ vacio: false, fecha: fecha, dia: i, activo: activo, seleccionado: seleccionado }); } }
+  obtenerMesAnioActual(): string {
+    const meses = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    return `${meses[this.mesActual.getMonth()]} ${this.mesActual.getFullYear()}`;
+  }
+
+  generarCalendario() {
+    const year = this.mesActual.getFullYear();
+    const month = this.mesActual.getMonth();
+    const primerDia = new Date(year, month, 1);
+    const ultimoDia = new Date(year, month + 1, 0);
+    this.diasMes = [];
+    for (let i = 0; i < primerDia.getDay(); i++) {
+      this.diasMes.push({ vacio: true });
+    }
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    for (let i = 1; i <= ultimoDia.getDate(); i++) {
+      const fecha = new Date(year, month, i);
+      const fechaStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
+      const esFinde = fecha.getDay() === 0 || fecha.getDay() === 6;
+      const esInhabil = this.diasBloqueados.includes(fechaStr);
+      const fueraDeRango = (this.fechaInicioAgenda && fechaStr < this.fechaInicioAgenda) || (this.fechaFinAgenda && fechaStr > this.fechaFinAgenda);
+      const yaPaso = fecha < hoy;
+      const seleccionado = this.fechaSeleccionada === fechaStr;
+      const activo = !esFinde && !yaPaso && !esInhabil && !fueraDeRango;
+      this.diasMes.push({ vacio: false, fecha: fecha, dia: i, activo: activo, seleccionado: seleccionado });
+    }
+  }
 
   seleccionarFecha(dia: any) {
     if (!dia.activo || dia.vacio) return;

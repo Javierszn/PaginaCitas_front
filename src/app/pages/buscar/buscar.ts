@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { ApiService } from '../../api.service';
 import { AlertService } from '../../alert.service';
+import { formatearDireccionSede } from '../../sede-utils';
 import { environment } from '../../../environments/environment';
 import jsPDF from 'jspdf';
 
@@ -53,7 +54,10 @@ export class BuscarComponent implements OnInit {
     this.cargandoConsulta = true;
     this.api.buscarCita(this.folioBusqueda.toUpperCase(), token).subscribe({
       next: (res: any) => { 
-        this.citaConsultada = res; 
+        this.citaConsultada = {
+          ...res,
+          direccion: formatearDireccionSede(res?.direccion)
+        };
         this.cargandoConsulta = false; 
         this.cdr.detectChanges(); 
         if (typeof grecaptcha !== 'undefined') grecaptcha.reset(this.widgetIdBuscar); 

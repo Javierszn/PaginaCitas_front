@@ -90,7 +90,7 @@ export class App implements OnInit, OnDestroy {
     if (this.intervaloSesion) {
       clearInterval(this.intervaloSesion);
     }
-    this.router.navigate(['/login']).then(() => window.location.reload());
+    this.router.navigate(['/login$&6']).then(() => window.location.reload());
   }
 
   // Cierra tus alertas originales
@@ -109,7 +109,7 @@ export class App implements OnInit, OnDestroy {
   }
 
   irAAccesoCitas() {
-    this.router.navigate(['/login']).then(() => {
+    this.router.navigate(['/login$&6']).then(() => {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   }

@@ -32,7 +32,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         sessionStorage.removeItem('pasoRC');
         
         // Te regresamos al Login de forma segura y recargamos para matar "fantasmas"
-        router.navigate(['/login']).then(() => {
+        router.navigate(['/login$&6']).then(() => {
             window.location.reload();
         });
       }

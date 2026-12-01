@@ -44,7 +44,7 @@ export class BitacoraComponent implements OnInit {
       if (this.usuarioSesion.rol === 'Super Administrador') this.api.getSedes().subscribe({ next: (sedes: any) => { this.sedes = ordenarSedesParaMostrar(sedes); this.cdr.detectChanges(); } });
       this.cargarBitacora(1);
     } else {
-      this.router.navigate(['/login']);
+      this.router.navigate(['/login$&6']);
     }
   }
 

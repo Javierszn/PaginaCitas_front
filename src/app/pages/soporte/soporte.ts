@@ -54,7 +54,7 @@ export class SoporteComponent implements OnInit {
       this.api.getSedes().subscribe({ next: (sedes: any) => { this.sedes = ordenarSedesParaMostrar(sedes); this.cdr.detectChanges(); } });
       this.cargarPeticionesAdmin();
     } else {
-      this.router.navigate(['/login']);
+      this.router.navigate(['/login$&6']);
     }
   }
 

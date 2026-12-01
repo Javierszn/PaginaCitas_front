@@ -11,3 +11,10 @@ export function ordenarSedesParaMostrar<T extends { idSede?: number | string; no
     grupo(a) - grupo(b) || Number(a.idSede || 0) - Number(b.idSede || 0)
   );
 }
+
+/** Homologa el texto cuando una sede no cuenta con teléfono al formato '| Tel: sin teléfono'. */
+export function formatearDireccionSede(direccion: string | null | undefined): string {
+  const texto = (direccion || '').trim();
+  if (!texto) return '';
+  return texto.replace(/\s*\(sin n[uú]mero telef[oó]nico\)/gi, ' | Tel: sin teléfono');
+}
