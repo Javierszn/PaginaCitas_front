@@ -282,6 +282,250 @@
         </div>
       </div>
     </div>
+
+    <!-- MONITOREO ANTI-COYOTES Y CONTROL DE IPs (TIEMPO REAL) -->
+    <div class="col-lg-12 mt-4">
+      <div class="card shadow-sm border-0 rounded-4 bg-white" style="border: 1px solid #f4f4f4 !important;">
+        <div class="card-header bg-white p-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div>
+            <h6 class="fw-bold mb-1 text-dark">
+              <i class="fa-solid fa-shield-halved me-2" style="color: #055A1C;"></i>Control Anti-Coyotes y Monitoreo de IPs (Tiempo Real)
+            </h6>
+            <small class="text-muted">
+              Detección de múltiples citas desde una misma IP (cibercafés o gestores) y bloqueo temporal automático de 24 horas.
+              @if (ipsResumen.ultimaActualizacion) {
+                <span> · Actualizado: {{ ipsResumen.ultimaActualizacion | date:'shortTime' }}</span>
+              }
+            </small>
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-sm btn-outline-success fw-bold rounded-pill px-3" (click)="cargarPanelIps(true)" [disabled]="cargandoIps">
+              <i class="fa-solid fa-rotate me-1"></i> Actualizar en vivo
+            </button>
+            <button class="btn btn-sm btn-institutional-critical fw-bold rounded-pill px-3 shadow-sm" (click)="abrirModalBloqueoIp()">
+              <i class="fa-solid fa-ban me-1"></i> Bloquear IP Manual (24h)
+            </button>
+          </div>
+        </div>
+
+        <div class="card-body p-4">
+          <!-- TARJETAS KPI EN TIEMPO REAL -->
+          <div class="row g-3 mb-4">
+            <div class="col-12 col-md-4">
+              <div class="p-3 rounded-3 border" style="background-color: #fff9f2; border-color: #ffe0b2 !important;">
+                <small class="text-secondary fw-bold d-block" style="font-size: 0.72rem;">IPs SOSPECHOSAS DETECTADAS</small>
+                <div class="d-flex align-items-baseline justify-content-between mt-1">
+                  <span class="fs-3 fw-bold" style="color: #d97706;">{{ ipsResumen.ipsSospechosasCount }}</span>
+                  <span class="badge bg-warning text-dark">Umbral {{ umbralSospechaIps }}+ activas</span>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-md-4">
+              <div class="p-3 rounded-3 border" style="background-color: #f3f9f4; border-color: #c8e6c9 !important;">
+                <small class="text-secondary fw-bold d-block" style="font-size: 0.72rem;">CITAS ACTIVAS MONITOREADAS (EN VIVO)</small>
+                <div class="d-flex align-items-baseline justify-content-between mt-1">
+                  <span class="fs-3 fw-bold" style="color: #055A1C;">{{ ipsResumen.totalCitasActivasAnalizadas }}</span>
+                  <span class="badge bg-success">{{ ipsResumen.totalIpsRegistradas }} IPs registradas</span>
+                </div>
+              </div>
+            </div>
+            <div class="col-12 col-md-4">
+              <div class="p-3 rounded-3 border" style="background-color: #fdf3f6; border-color: #f8bbd0 !important;">
+                <small class="text-secondary fw-bold d-block" style="font-size: 0.72rem;">IPs BLOQUEADAS / BANEADAS (24H)</small>
+                <div class="d-flex align-items-baseline justify-content-between mt-1">
+                  <span class="fs-3 fw-bold" style="color: #E60064;">{{ ipsResumen.ipsBloqueadasActivasCount }}</span>
+                  <span class="badge" style="background-color: #E60064;">Auto-desbloqueo 24h</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PESTAÑAS DE FILTRO RÁPIDO -->
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            <button type="button" class="btn btn-sm rounded-pill fw-bold px-3"
+                    [class.btn-success]="vistaIps === 'sospechosas'"
+                    [class.btn-outline-secondary]="vistaIps !== 'sospechosas'"
+                    (click)="cambiarVistaIps('sospechosas')">
+              <i class="fa-solid fa-triangle-exclamation me-1"></i> IPs Sospechosas ({{ ipsResumen.ipsSospechosasCount }})
+            </button>
+            <button type="button" class="btn btn-sm rounded-pill fw-bold px-3"
+                    [style.background-color]="vistaIps === 'bloqueadas' ? '#E60064' : ''"
+                    [style.border-color]="vistaIps === 'bloqueadas' ? '#E60064' : ''"
+                    [class.text-white]="vistaIps === 'bloqueadas'"
+                    [class.btn-outline-secondary]="vistaIps !== 'bloqueadas'"
+                    (click)="cambiarVistaIps('bloqueadas')">
+              <i class="fa-solid fa-ban me-1"></i> IPs Bloqueadas ({{ ipsResumen.ipsBloqueadasActivasCount }})
+            </button>
+            <button type="button" class="btn btn-sm rounded-pill fw-bold px-3"
+                    [class.btn-success]="vistaIps === 'todas'"
+                    [class.btn-outline-secondary]="vistaIps !== 'todas'"
+                    (click)="cambiarVistaIps('todas')">
+              <i class="fa-solid fa-network-wired me-1"></i> Todas las IPs
+            </button>
+          </div>
+
+          <!-- FILTROS POR SEDE, UMBRAL, BÚSQUEDA DE IP Y PDF -->
+          <div class="row g-3 align-items-end mb-4 p-3 rounded-3" style="background-color: #fafafa; border-left: 4px solid #055A1C;">
+            <div class="col-12 col-sm-6 col-lg-3">
+              <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">FILTRAR POR SEDE</label>
+              <select class="form-select" [(ngModel)]="filtroSedeIps" (change)="cargarPanelIps(true)">
+                <option [ngValue]="0">Todas las sedes</option>
+                @for (sede of sedes; track sede.idSede) { <option [ngValue]="sede.idSede">{{ sede.nombre }}</option> }
+              </select>
+            </div>
+            <div class="col-12 col-sm-6 col-lg-2">
+              <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">UMBRAL SOSPECHA</label>
+              <select class="form-select" [(ngModel)]="umbralSospechaIps" (change)="cargarPanelIps(true)">
+                <option [ngValue]="2">2+ citas activas</option>
+                <option [ngValue]="3">3+ citas activas</option>
+                <option [ngValue]="5">5+ citas activas</option>
+              </select>
+            </div>
+            <div class="col-12 col-lg-7">
+              <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">BUSCAR IP / CONSULTAR HISTORIAL Y BLOQUEAR</label>
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <input type="text" class="form-control font-monospace" style="flex: 1 1 180px; min-width: 150px;"
+                       placeholder="Ej. 201.144.10.5" [(ngModel)]="busquedaIp" (keyup.enter)="buscarHistorialPorInput()">
+                <button class="btn btn-success fw-bold" (click)="buscarHistorialPorInput()">
+                  <i class="fa-solid fa-magnifying-glass me-1"></i> Consultar IP
+                </button>
+                <button class="btn text-white fw-bold shadow-sm" style="background-color: #055A1C;" (click)="descargarPDFIps()">
+                  <i class="fa-solid fa-file-pdf me-1"></i> PDF
+                </button>
+              </div>
+            </div>
+          </div>
+
+          @if (cargandoIps) {
+            <div class="text-center my-5" style="color: #055A1C;"><div class="spinner-border" role="status"></div></div>
+          } @else if (vistaIps === 'bloqueadas') {
+            <!-- TABLA DE IPS BLOQUEADAS / BANEADAS -->
+            <div class="table-responsive">
+              <table class="table table-hover align-middle" style="font-size: 0.85rem;">
+                <thead style="background-color: #fdfdfd;">
+                  <tr>
+                    <th class="py-3 text-secondary">Dirección IP</th>
+                    <th class="py-3 text-secondary">Alcance / Sede</th>
+                    <th class="py-3 text-secondary">Motivo del Bloqueo</th>
+                    <th class="py-3 text-secondary">Bloqueado por</th>
+                    <th class="py-3 text-secondary">Fecha Bloqueo</th>
+                    <th class="py-3 text-secondary">Auto-desbloqueo (24h)</th>
+                    <th class="py-3 text-secondary text-center">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (b of listaIpsBloqueadas; track b.idBloqueo) {
+                    <tr>
+                      <td class="font-monospace fw-bold text-dark">{{ b.ipOrigen }}</td>
+                      <td><span class="badge bg-light text-dark border">{{ b.sedeNombre }}</span></td>
+                      <td>{{ b.motivo }}</td>
+                      <td>{{ b.bloqueadoPor }}</td>
+                      <td>{{ b.fechaBloqueo | date:'dd/MM/yyyy HH:mm' }}</td>
+                      <td>
+                        <span class="badge" style="background-color: #E60064;">Quedan {{ b.tiempoRestanteTexto }}</span>
+                        <small class="d-block text-muted" style="font-size: 0.72rem;">Expira: {{ b.fechaExpiracion | date:'dd/MM HH:mm' }}</small>
+                      </td>
+                      <td class="text-center">
+                        <div class="d-flex justify-content-center gap-1">
+                          <button class="btn btn-sm btn-outline-secondary fw-semibold" (click)="verHistorialIp(b.ipOrigen)" title="Ver historial de citas">
+                            <i class="fa-solid fa-clock-rotate-left"></i>
+                          </button>
+                          <button class="btn btn-sm btn-outline-success fw-bold" (click)="desbloquearIp(b.idBloqueo, b.ipOrigen)">
+                            <i class="fa-solid fa-unlock me-1"></i> Desbloquear
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                  @if (listaIpsBloqueadas.length === 0) {
+                    <tr>
+                      <td colspan="7" class="text-center text-muted py-4">
+                        <i class="fa-solid fa-circle-check me-2 text-success"></i>No hay direcciones IP bloqueadas actualmente para este filtro.
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <!-- TABLA DE IPS SOSPECHOSAS / TODAS -->
+            <div class="table-responsive">
+              <table class="table table-hover align-middle" style="font-size: 0.85rem;">
+                <thead style="background-color: #fdfdfd;">
+                  <tr>
+                    <th class="py-3 text-secondary">IP y Estado</th>
+                    <th class="py-3 text-secondary text-center">Citas en Tiempo Real</th>
+                    <th class="py-3 text-secondary">Identidades Distintas (Historial)</th>
+                    <th class="py-3 text-secondary">Sedes / Último Equipo</th>
+                    <th class="py-3 text-secondary text-center">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (item of listaIps; track item.ipOrigen) {
+                    <tr [style.background-color]="item.estaBloqueada ? '#fff5f8' : (item.esSospechosa ? '#fffdf5' : '')">
+                      <td>
+                        <div class="font-monospace fw-bold text-dark fs-6">{{ item.ipOrigen }}</div>
+                        <div class="mt-1 d-flex flex-wrap gap-1">
+                          @if (item.estaBloqueada) {
+                            <span class="badge" style="background-color: #E60064;">BLOQUEADA · {{ item.bloqueoActivo?.tiempoRestanteTexto }}</span>
+                          } @else if (item.esSospechosa) {
+                            <span class="badge bg-warning text-dark">SOSPECHOSA</span>
+                          } @else {
+                            <span class="badge bg-light text-secondary border">NORMAL</span>
+                          }
+                        </div>
+                      </td>
+                      <td class="text-center">
+                        <span class="badge fs-6 px-3 py-1" [class.bg-danger]="item.citasActivas >= umbralSospechaIps" [class.bg-success]="item.citasActivas < umbralSospechaIps">
+                          {{ item.citasActivas }} activas
+                        </span>
+                        <div class="small text-muted mt-1">
+                          Total: <strong>{{ item.citasTotales }}</strong> · Hoy: <strong>{{ item.citasHoy }}</strong> · Inasist.: <strong class="text-danger">{{ item.citasNoAsistio }}</strong>
+                        </div>
+                      </td>
+                      <td>
+                        <div class="d-flex flex-wrap gap-1">
+                          <span class="badge bg-light text-dark border"><i class="fa-solid fa-phone me-1"></i>{{ item.telefonosDistintos }} tel.</span>
+                          <span class="badge bg-light text-dark border"><i class="fa-solid fa-envelope me-1"></i>{{ item.correosDistintos }} correos</span>
+                          <span class="badge bg-light text-dark border"><i class="fa-solid fa-id-card me-1"></i>{{ item.curpsDistintas }} CURPs</span>
+                        </div>
+                      </td>
+                      <td>
+                        <div class="fw-semibold text-dark">{{ item.sedesNombres || '—' }}</div>
+                        <small class="text-muted">{{ item.ultimoNavegador }} · {{ item.ultimoSistemaOperativo }} · Última: {{ item.ultimaCitaFecha | date:'dd/MM HH:mm' }}</small>
+                      </td>
+                      <td class="text-center">
+                        <div class="d-flex justify-content-center flex-wrap gap-1">
+                          <button class="btn btn-sm btn-outline-secondary fw-semibold" (click)="verHistorialIp(item.ipOrigen)">
+                            <i class="fa-solid fa-clock-rotate-left me-1"></i> Historial
+                          </button>
+                          @if (item.estaBloqueada && item.bloqueoActivo) {
+                            <button class="btn btn-sm btn-outline-success fw-bold" (click)="desbloquearIp(item.bloqueoActivo.idBloqueo, item.ipOrigen)">
+                              <i class="fa-solid fa-unlock me-1"></i> Desbloquear
+                            </button>
+                          } @else {
+                            <button class="btn btn-sm btn-outline-danger fw-bold" (click)="abrirModalBloqueoIp(item.ipOrigen)">
+                              <i class="fa-solid fa-ban me-1"></i> Bloquear 24h
+                            </button>
+                          }
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                  @if (listaIps.length === 0) {
+                    <tr>
+                      <td colspan="5" class="text-center text-muted py-4">
+                        <i class="fa-solid fa-shield-check me-2 text-success"></i>No se detectaron IPs con los filtros actuales. Puedes escribir cualquier IP arriba para consultar su historial o bloquearla manualmente.
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
     }
   </div>
 </div>
@@ -369,6 +613,244 @@
           </div>
         </div>
         <div class="modal-footer border-0"><button class="btn btn-outline-secondary" type="button" (click)="mostrarMiCuenta = false">Cancelar</button><button class="btn btn-success" type="button" [disabled]="guardandoPerfil" (click)="guardarMiCuenta()">{{ guardandoPerfil ? 'Guardando…' : 'Guardar cambios' }}</button></div>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- MODAL BLOQUEO MANUAL DE IP (24 HORAS) -->
+@if (mostrarModalBloqueoIp) {
+  <div class="modal-backdrop fade show" style="z-index: 1060; background-color: rgba(0,0,0,0.55);"></div>
+  <div class="modal d-block" tabindex="-1" style="z-index: 1065; margin-top: 4vh;">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 500px;">
+      <div class="modal-content rounded-4 border-0 shadow-lg">
+        <div class="modal-header bg-light border-0 px-4 py-3">
+          <h5 class="fw-bold mb-0 text-dark"><i class="fa-solid fa-ban me-2" style="color: #E60064;"></i>Bloquear Dirección IP (24 Horas)</h5>
+          <button type="button" class="btn-close" (click)="mostrarModalBloqueoIp = false"></button>
+        </div>
+        <div class="modal-body p-4 text-start">
+          <p class="small text-muted mb-3">
+            La IP quedará bloqueada para agendar o reagendar citas durante <strong>24 horas</strong> y se desbloqueará automáticamente al vencer el plazo (o antes si decides desbloquearla manualmente).
+          </p>
+          <div class="mb-3">
+            <label class="form-label fw-bold small text-secondary">DIRECCIÓN IP *</label>
+            <input type="text" class="form-control font-monospace" placeholder="Ej. 201.144.10.5" [(ngModel)]="bloqueoForm.ipOrigen">
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-bold small text-secondary">ALCANCE DEL BLOQUEO</label>
+            <select class="form-select" [(ngModel)]="bloqueoForm.idSede">
+              <option [ngValue]="0">Todas las sedes (Bloqueo Global)</option>
+              @for (sede of sedes; track sede.idSede) {
+                <option [ngValue]="sede.idSede">Solo en: {{ sede.nombre }}</option>
+              }
+            </select>
+          </div>
+          <div class="mb-2">
+            <label class="form-label fw-bold small text-secondary">MOTIVO DEL BLOQUEO *</label>
+            <input type="text" class="form-control" [(ngModel)]="bloqueoForm.motivo" placeholder="Ej. Cibercafé / Acaparamiento de citas">
+          </div>
+        </div>
+        <div class="modal-footer border-0 px-4 py-3 bg-light">
+          <button type="button" class="btn btn-outline-secondary rounded-pill px-4" (click)="mostrarModalBloqueoIp = false">Cancelar</button>
+          <button type="button" class="btn btn-institutional-critical rounded-pill px-4 fw-bold" (click)="confirmarBloqueoIpModal()" [disabled]="procesandoBloqueoIp">
+            {{ procesandoBloqueoIp ? 'Bloqueando...' : 'Bloquear 24 Horas' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- MODAL HISTORIAL COMPLETO DE IP -->
+@if (mostrarModalHistorialIp) {
+  <div class="modal-backdrop fade show" style="z-index: 1060; background-color: rgba(0,0,0,0.6);"></div>
+  <div class="modal d-block" tabindex="-1" style="z-index: 1065; margin-top: 2vh;">
+    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+      <div class="modal-content rounded-4 border-0 shadow-lg">
+        <div class="modal-header bg-light border-0 px-4 py-3">
+          <div>
+            <h5 class="fw-bold mb-0 text-dark">
+              <i class="fa-solid fa-clock-rotate-left me-2" style="color: #055A1C;"></i>
+              Historial de IP: <span class="font-monospace">{{ historialIpActual?.ipOrigen || busquedaIp }}</span>
+            </h5>
+            <small class="text-muted">Auditoría de citas agendadas y control de bloqueo temporal de 24 horas</small>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            @if (historialIpActual) {
+              <button type="button" class="btn btn-sm text-white fw-bold" style="background-color: #055A1C;" (click)="descargarPDFHistorialIp()">
+                <i class="fa-solid fa-file-pdf me-1"></i> PDF de esta IP
+              </button>
+            }
+            <button type="button" class="btn-close" (click)="cerrarModalHistorialIp()"></button>
+          </div>
+        </div>
+
+        <div class="modal-body p-4 text-start">
+          @if (cargandoHistorialIp) {
+            <div class="text-center my-5" style="color: #055A1C;"><div class="spinner-border" role="status"></div></div>
+          } @else if (historialIpActual) {
+            <!-- RESUMEN DE LA IP -->
+            <div class="row g-2 mb-4 text-center">
+              <div class="col-6 col-md-2">
+                <div class="p-2 rounded-3 bg-light border">
+                  <small class="text-muted d-block">Activas ahora</small>
+                  <strong class="fs-5 text-danger">{{ historialIpActual.resumen?.citasActivas || 0 }}</strong>
+                </div>
+              </div>
+              <div class="col-6 col-md-2">
+                <div class="p-2 rounded-3 bg-light border">
+                  <small class="text-muted d-block">Totales</small>
+                  <strong class="fs-5 text-dark">{{ historialIpActual.resumen?.totalCitas || 0 }}</strong>
+                </div>
+              </div>
+              <div class="col-6 col-md-2">
+                <div class="p-2 rounded-3 bg-light border">
+                  <small class="text-muted d-block">No Asistió</small>
+                  <strong class="fs-5 text-warning">{{ historialIpActual.resumen?.citasNoAsistio || 0 }}</strong>
+                </div>
+              </div>
+              <div class="col-6 col-md-2">
+                <div class="p-2 rounded-3 bg-light border">
+                  <small class="text-muted d-block">Tel. distintos</small>
+                  <strong class="fs-5 text-dark">{{ historialIpActual.resumen?.telefonosDistintos || 0 }}</strong>
+                </div>
+              </div>
+              <div class="col-6 col-md-2">
+                <div class="p-2 rounded-3 bg-light border">
+                  <small class="text-muted d-block">Correos distintos</small>
+                  <strong class="fs-5 text-dark">{{ historialIpActual.resumen?.correosDistintos || 0 }}</strong>
+                </div>
+              </div>
+              <div class="col-6 col-md-2">
+                <div class="p-2 rounded-3 bg-light border">
+                  <small class="text-muted d-block">CURPs distintas</small>
+                  <strong class="fs-5 text-dark">{{ historialIpActual.resumen?.curpsDistintas || 0 }}</strong>
+                </div>
+              </div>
+            </div>
+
+            <!-- ACCIÓN DIRECTA DE BLOQUEO / DESBLOQUEO -->
+            @if (historialIpActual.bloqueoActivo) {
+              <div class="alert d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4" style="background-color: #fdf3f6; border-left: 5px solid #E60064;">
+                <div>
+                  <strong style="color: #E60064;"><i class="fa-solid fa-ban me-2"></i>IP BLOQUEADA TEMPORALMENTE (Quedan {{ historialIpActual.bloqueoActivo.tiempoRestanteTexto }})</strong>
+                  <div class="small text-dark mt-1">
+                    Alcance: <strong>{{ historialIpActual.bloqueoActivo.sedeNombre }}</strong> · Motivo: {{ historialIpActual.bloqueoActivo.motivo }} · Expira: {{ historialIpActual.bloqueoActivo.fechaExpiracion | date:'dd/MM/yyyy HH:mm' }}
+                  </div>
+                </div>
+                <button class="btn btn-success fw-bold rounded-pill px-4" (click)="desbloquearIp(historialIpActual.bloqueoActivo.idBloqueo, historialIpActual.ipOrigen)">
+                  <i class="fa-solid fa-unlock me-1"></i> Desbloquear Ahora
+                </button>
+              </div>
+            } @else {
+              <div class="p-3 rounded-3 mb-4 border" style="background-color: #fafafa; border-left: 4px solid #E60064 !important;">
+                <h6 class="fw-bold text-dark mb-2" style="font-size: 0.85rem;">Bloquear esta IP por 24 horas (Cibercafé / Acaparamiento)</h6>
+                <div class="row g-2 align-items-center">
+                  <div class="col-md-4">
+                    <select class="form-select form-select-sm" [(ngModel)]="idSedeBloqueoHistorial">
+                      <option [ngValue]="0">Todas las sedes (Global)</option>
+                      @for (sede of sedes; track sede.idSede) {
+                        <option [ngValue]="sede.idSede">Solo: {{ sede.nombre }}</option>
+                      }
+                    </select>
+                  </div>
+                  <div class="col-md-5">
+                    <input type="text" class="form-control form-control-sm" [(ngModel)]="motivoBloqueoHistorial" placeholder="Motivo del bloqueo...">
+                  </div>
+                  <div class="col-md-3">
+                    <button class="btn btn-sm btn-institutional-critical w-100 fw-bold" (click)="bloquearIpDesdeHistorial()" [disabled]="procesandoBloqueoIp">
+                      <i class="fa-solid fa-ban me-1"></i> Bloquear 24h
+                    </button>
+                  </div>
+                </div>
+              </div>
+            }
+
+            <!-- TABLA DE CITAS DE ESTA IP -->
+            <h6 class="fw-bold text-dark mb-2">Citas Registradas desde esta IP ({{ historialIpActual.citas?.length || 0 }})</h6>
+            <div class="table-responsive mb-4" style="max-height: 300px; overflow-y: auto;">
+              <table class="table table-sm table-hover align-middle" style="font-size: 0.8rem;">
+                <thead class="table-light sticky-top">
+                  <tr>
+                    <th>Folio</th>
+                    <th>Fecha Cita</th>
+                    <th>Estatus</th>
+                    <th>Ciudadano / CURP</th>
+                    <th>Teléfono</th>
+                    <th>Correo</th>
+                    <th>Trámite</th>
+                    <th>Sede</th>
+                    <th>Equipo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (c of historialIpActual.citas; track c.folio) {
+                    <tr>
+                      <td class="font-monospace fw-bold">{{ c.folio }}</td>
+                      <td>{{ c.fechaHoraInicio | date:'dd/MM/yyyy HH:mm' }}</td>
+                      <td>
+                        <span class="badge"
+                              [class.bg-success]="c.estatus === 'ATENDIDA'"
+                              [class.bg-info]="c.estatus === 'PROGRAMADA' || c.estatus === 'REPROGRAMADA' || c.estatus === 'CONFIRMADA'"
+                              [class.bg-danger]="c.estatus === 'NO_ASISTIO' || c.estatus === 'CANCELADA'"
+                              [class.bg-secondary]="c.estatus === 'CANCELADA_INHABIL' || c.estatus === 'PRESENCIAL_PENDIENTE'">
+                          {{ c.estatus }}
+                        </span>
+                      </td>
+                      <td>
+                        <div class="fw-semibold">{{ c.ciudadano || 'Sin nombre' }}</div>
+                        <small class="text-muted font-monospace">{{ c.curp }}</small>
+                      </td>
+                      <td>{{ c.telefono }}</td>
+                      <td>{{ c.correo }}</td>
+                      <td>{{ c.tramite }}</td>
+                      <td>{{ c.sede }}</td>
+                      <td><small class="text-muted">{{ c.navegador }} / {{ c.sistemaOperativo }}</small></td>
+                    </tr>
+                  }
+                  @if (!historialIpActual.citas || historialIpActual.citas.length === 0) {
+                    <tr><td colspan="9" class="text-center text-muted py-3">Esta IP no tiene citas registradas en la sede seleccionada.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            @if (historialIpActual.historialBloqueos && historialIpActual.historialBloqueos.length > 0) {
+              <h6 class="fw-bold text-dark mb-2">Historial de Bloqueos de esta IP</h6>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle" style="font-size: 0.78rem;">
+                  <thead class="table-light">
+                    <tr><th>Alcance</th><th>Motivo</th><th>Bloqueó</th><th>Inicio</th><th>Expira / Desbloqueo</th><th>Estado</th></tr>
+                  </thead>
+                  <tbody>
+                    @for (hb of historialIpActual.historialBloqueos; track hb.idBloqueo) {
+                      <tr>
+                        <td>{{ hb.sedeNombre }}</td>
+                        <td>{{ hb.motivo }}</td>
+                        <td>{{ hb.bloqueadoPor }}</td>
+                        <td>{{ hb.fechaBloqueo | date:'dd/MM/yyyy HH:mm' }}</td>
+                        <td>
+                          @if (hb.fechaDesbloqueo) {
+                            {{ hb.fechaDesbloqueo | date:'dd/MM/yyyy HH:mm' }} ({{ hb.desbloqueadoPor }})
+                          } @else {
+                            {{ hb.fechaExpiracion | date:'dd/MM/yyyy HH:mm' }}
+                          }
+                        </td>
+                        <td>
+                          @if (hb.activo) { <span class="badge" style="background-color: #E60064;">Activo ({{ hb.tiempoRestanteTexto }})</span> }
+                          @else { <span class="badge bg-secondary">Inactivo</span> }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          }
+        </div>
+        <div class="modal-footer border-0 bg-light px-4 py-3">
+          <button type="button" class="btn btn-outline-secondary rounded-pill px-4" (click)="cerrarModalHistorialIp()">Cerrar</button>
+        </div>
       </div>
     </div>
   </div>

@@ -80,6 +80,7 @@ export class AgendarComponent implements OnInit, OnDestroy {
   ciudadano = { nombre: '', curp: '', correo: '', telefono: '', municipioRegistro: '', estadoRegistro: '' };
   curpValida: boolean = true;
   mostrarMensajesAyuda: boolean = false;
+  correoTocado: boolean = false;
 
   private api = inject(ApiService);
   private router = inject(Router);
@@ -141,10 +142,37 @@ export class AgendarComponent implements OnInit, OnDestroy {
   soloNumeros(event: any) { const charCode = (event.which) ? event.which : event.keyCode; if (charCode < 48 || charCode > 57) { event.preventDefault(); } }
   normalizarTelefonoLocal() { this.ciudadano.telefono = (this.ciudadano.telefono || '').replace(/\D/g, '').slice(0, 10); }
   obtenerTelefonoCompleto() { return `${this.ladaSeleccionada}${(this.ciudadano.telefono || '').replace(/\D/g, '')}`; }
+  correoTieneFormatoValido(): boolean {
+    const correo = (this.ciudadano.correo || '').trim();
+    return correo.length <= 100 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo);
+  }
   soloLetras(event: any) { const charCode = (event.which) ? event.which : event.keyCode; if ((charCode >= 65 && charCode <= 90) || (charCode >= 97 && charCode <= 122) || charCode === 32 || charCode === 241 || charCode === 209) { return true; } event.preventDefault(); return false; }
   validarFormatoCURP() { if (this.ciudadano.curp) { this.ciudadano.curp = this.ciudadano.curp.toUpperCase(); } if (!this.ciudadano.curp || this.ciudadano.curp.length === 0) { this.curpValida = true; return; } const regexCURP = /^[A-Z]{4}\d{6}[HM][A-Z]{2}[B-DF-HJ-NP-TV-Z]{3}[A-Z0-9]\d$/; this.curpValida = regexCURP.test(this.ciudadano.curp); }
   
-  validarPasoDatos() { this.mostrarMensajesAyuda = true; const tieneCurp = this.ciudadano.curp && this.ciudadano.curp.length === 18 && this.curpValida; const tieneNombre = this.ciudadano.nombre && this.ciudadano.nombre.trim().length > 0; if (!tieneCurp && !tieneNombre) { this.abrirAlerta('Faltan Datos', 'Debe ingresar al menos su CURP o su Nombre Completo para continuar.', 'warning'); return; } if (this.ciudadano.curp && this.ciudadano.curp.length > 0 && !this.curpValida) { this.abrirAlerta('CURP Inválida', 'La CURP ingresada no tiene un formato válido.', 'warning'); return; } const telefono = this.obtenerTelefonoCompleto(); if ((this.ciudadano.telefono || '').replace(/\D/g, '').length !== 10 || telefono.length > 15) { this.abrirAlerta('Teléfono Inválido', 'Captura los 10 dígitos del teléfono.', 'warning'); return; } this.irAPaso4(); }
+  validarPasoDatos() {
+    this.mostrarMensajesAyuda = true;
+    this.correoTocado = true;
+    if (!this.correoTieneFormatoValido()) return;
+
+    const tieneCurp = this.ciudadano.curp && this.ciudadano.curp.length === 18 && this.curpValida;
+    const tieneNombre = this.ciudadano.nombre && this.ciudadano.nombre.trim().length > 0;
+    if (!tieneCurp && !tieneNombre) {
+      this.abrirAlerta('Faltan Datos', 'Debe ingresar al menos su CURP o su Nombre Completo para continuar.', 'warning');
+      return;
+    }
+    if (this.ciudadano.curp && this.ciudadano.curp.length > 0 && !this.curpValida) {
+      this.abrirAlerta('CURP Inválida', 'La CURP ingresada no tiene un formato válido.', 'warning');
+      return;
+    }
+
+    const telefonoLocal = (this.ciudadano.telefono || '').replace(/\D/g, '');
+    const telefonoCompleto = this.obtenerTelefonoCompleto();
+    if (telefonoLocal.length !== 10 || telefonoCompleto.length > 15) {
+      this.abrirAlerta('Teléfono Inválido', 'Captura los 10 dígitos del teléfono.', 'warning');
+      return;
+    }
+    this.irAPaso4();
+  }
 
   cargarAvisoGlobal() {
     this.avisoGlobal = {
@@ -158,7 +186,7 @@ export class AgendarComponent implements OnInit, OnDestroy {
 
   obtenerIconoCategoria(nombre: string): string { const n = nombre.toLowerCase(); if (n.includes('acta')) return 'fa-file-signature'; if (n.includes('curp')) return 'fa-id-card'; if (n.includes('anotaciones')) return 'fa-pen-clip'; if (n.includes('constancia')) return 'fa-file-circle-check'; if (n.includes('enmienda')) return 'fa-file-pen'; return 'fa-file-lines'; }
 
-  limpiarFormulario(preservarAcuse: boolean = false) { this.ciudadano = { nombre: '', curp: '', correo: '', telefono: '', municipioRegistro: '', estadoRegistro: '' }; this.fechaSeleccionada = ''; this.horaSeleccionada = ''; this.horariosDisponibles = []; this.diasMes.forEach(d => d.seleccionado = false); this.categoriaExpandida = null; this.modoReagendar = false; this.folioReagendar = ''; this.procesandoCita = false; this.curpValida = true; this.mostrarMensajesAyuda = false; if (!preservarAcuse) this.citaConsultada = null; }
+  limpiarFormulario(preservarAcuse: boolean = false) { this.ciudadano = { nombre: '', curp: '', correo: '', telefono: '', municipioRegistro: '', estadoRegistro: '' }; this.fechaSeleccionada = ''; this.horaSeleccionada = ''; this.horariosDisponibles = []; this.diasMes.forEach(d => d.seleccionado = false); this.categoriaExpandida = null; this.modoReagendar = false; this.folioReagendar = ''; this.procesandoCita = false; this.curpValida = true; this.mostrarMensajesAyuda = false; this.correoTocado = false; if (!preservarAcuse) this.citaConsultada = null; }
 
   cargarSedes() {
     this.api.getSedes().subscribe({
@@ -318,6 +346,21 @@ export class AgendarComponent implements OnInit, OnDestroy {
   confirmarCita() {
     if (this.procesandoCita) return;
 
+    // Al reagendar se conservan el correo y los datos de la cita existente;
+    // estas validaciones solo aplican a una cita nueva.
+    if (!this.modoReagendar) {
+      if (!this.correoTieneFormatoValido()) {
+        this.correoTocado = true;
+        this.regresarPaso3();
+        return;
+      }
+
+      if ((this.ciudadano.telefono || '').replace(/\D/g, '').length !== 10 || this.obtenerTelefonoCompleto().length > 15) {
+        this.abrirAlerta('Teléfono Inválido', 'Captura los 10 dígitos del teléfono antes de reservar.', 'warning');
+        return;
+      }
+    }
+
     const token = typeof grecaptcha !== 'undefined'
       ? grecaptcha.getResponse(this.widgetIdAgendar)
       : null;
@@ -409,6 +452,7 @@ export class AgendarComponent implements OnInit, OnDestroy {
         this.folioReagendar = '';
         this.curpValida = true;
         this.mostrarMensajesAyuda = false;
+        this.correoTocado = false;
       },
       error: (err: any) => {
         const mensaje = err?.error?.mensaje || (this.modoReagendar

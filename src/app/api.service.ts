@@ -59,6 +59,28 @@ export class ApiService {
   cerrarSesionRemota(id: number) { return this.http.put(`${this.apiUrl}/Usuarios/Accesos/${id}/cerrar`, {}); }
   verificarEstadoSesion(username: string) { return this.http.get(`${this.apiUrl}/Usuarios/EstadoSesion/${username}`); }
 
+  // === MONITOREO Y BLOQUEO DE IPs (ANTI-COYOTES) ===
+  getPanelIps(paramsObj: { idSede: number; busquedaIp?: string; vista?: string; umbral?: number }) {
+    let params = new HttpParams()
+      .set('idSede', paramsObj.idSede ?? 0)
+      .set('vista', paramsObj.vista || 'sospechosas')
+      .set('umbral', paramsObj.umbral ?? 2);
+    if (paramsObj.busquedaIp && paramsObj.busquedaIp.trim()) {
+      params = params.set('busquedaIp', paramsObj.busquedaIp.trim());
+    }
+    return this.http.get(`${this.apiUrl}/Ips/Panel`, { params });
+  }
+  getHistorialIp(ip: string, idSede: number = 0) {
+    const params = new HttpParams().set('ip', ip.trim()).set('idSede', idSede ?? 0);
+    return this.http.get(`${this.apiUrl}/Ips/Historial`, { params });
+  }
+  bloquearIp(payload: { ipOrigen: string; idSede?: number | null; motivo: string }) {
+    return this.http.post(`${this.apiUrl}/Ips/Bloquear`, payload);
+  }
+  desbloquearIp(idBloqueo: number) {
+    return this.http.put(`${this.apiUrl}/Ips/${idBloqueo}/desbloquear`, {});
+  }
+
   // === PETICIONES ===
   getMisPeticiones(username: string) { return this.http.get(`${this.apiUrl}/Peticiones/MisPeticiones/${username}`); }
   getPeticionesAdmin(idSede?: number) {

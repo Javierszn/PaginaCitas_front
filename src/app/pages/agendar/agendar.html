@@ -246,7 +246,18 @@
             <div class="row">
               <div class="col-md-6 mb-3">
                 <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">CORREO ELECTRÓNICO *</label>
-                <input type="email" class="form-control rounded-3" [(ngModel)]="ciudadano.correo" style="font-size: 0.9rem;">
+                <input type="email" class="form-control rounded-3"
+                       [(ngModel)]="ciudadano.correo"
+                       (blur)="correoTocado = true"
+                       [class.is-invalid]="correoTocado && !correoTieneFormatoValido()"
+                       [attr.aria-invalid]="correoTocado && !correoTieneFormatoValido()"
+                       maxlength="100"
+                       autocomplete="email"
+                       placeholder="nombre@dominio.com"
+                       style="font-size: 0.9rem;">
+                <small *ngIf="correoTocado && !correoTieneFormatoValido()" class="text-danger d-block mt-1">
+                  {{ !ciudadano.correo?.trim() ? 'El correo electrónico es obligatorio.' : 'Ingresa un correo electrónico válido, por ejemplo nombre@dominio.com.' }}
+                </small>
               </div>
               <div class="col-md-6 mb-3">
                 <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">TELÉFONO *</label>
@@ -272,7 +283,7 @@
             
             <button class="btn btn-success w-100 py-3 mt-3 rounded-pill fw-bold shadow-sm" style="font-size: 0.9rem;"
                     (click)="validarPasoDatos()" 
-                    [disabled]="!ciudadano.correo || !ciudadano.telefono || !ciudadano.municipioRegistro || (esOtrosEstados && !ciudadano.estadoRegistro)">
+                    [disabled]="!correoTieneFormatoValido() || !ciudadano.telefono || !ciudadano.municipioRegistro || (esOtrosEstados && !ciudadano.estadoRegistro)">
               CONTINUAR A FECHA Y HORA <i class="fa-solid fa-calendar-days ms-2"></i>
             </button>
           </div>

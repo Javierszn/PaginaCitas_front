@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, inject, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
@@ -19,7 +19,7 @@ declare var grecaptcha: any;
   templateUrl: './super-admin.html',
   styleUrls: ['./super-admin.css']
 })
-export class SuperAdminComponent implements OnInit {
+export class SuperAdminComponent implements OnInit, OnDestroy {
   usuarioSesion: any = null;
   sedes: any[] = [];
   usuariosSistema: any[] = [];
@@ -54,6 +54,33 @@ export class SuperAdminComponent implements OnInit {
   maximoTelefonoPerfil(): number { return maxNationalPhoneDigits(this.ladaPerfil); }
   normalizarTelefonoPerfil() { this.telefonoPerfil = (this.telefonoPerfil || '').replace(/\D/g, '').slice(0, this.maximoTelefonoPerfil()); }
 
+  // === MONITOREO Y BLOQUEO DE IPs (ANTI-COYOTES) ===
+  filtroSedeIps = 0;
+  vistaIps: 'sospechosas' | 'bloqueadas' | 'todas' = 'sospechosas';
+  umbralSospechaIps = 2;
+  busquedaIp = '';
+  cargandoIps = false;
+  ipsResumen: any = {
+    totalIpsRegistradas: 0,
+    ipsSospechosasCount: 0,
+    totalCitasActivasAnalizadas: 0,
+    ipsBloqueadasActivasCount: 0,
+    ultimaActualizacion: null
+  };
+  listaIps: any[] = [];
+  listaIpsBloqueadas: any[] = [];
+  private intervaloIps: ReturnType<typeof setInterval> | null = null;
+
+  mostrarModalBloqueoIp = false;
+  bloqueoForm = { ipOrigen: '', idSede: 0, motivo: 'Posible gestor externo / cibercafé acaparando citas' };
+  procesandoBloqueoIp = false;
+
+  mostrarModalHistorialIp = false;
+  cargandoHistorialIp = false;
+  historialIpActual: any = null;
+  motivoBloqueoHistorial = 'Posible gestor externo / cibercafé acaparando citas';
+  idSedeBloqueoHistorial = 0;
+
   private api = inject(ApiService);
   private router = inject(Router);
   private cdr = inject(ChangeDetectorRef);
@@ -71,8 +98,17 @@ export class SuperAdminComponent implements OnInit {
         return;
       }
       this.cargarUsuariosAdmin(); this.cargarRoles(); this.cargarAccesosAdmin(1); this.cargarReglasCalendario();
+      this.cargarPanelIps(true);
+      this.intervaloIps = setInterval(() => this.cargarPanelIps(false), 30000);
       this.api.getPeticionesAdmin().subscribe({ next: (res: any) => { const unicas = res.filter((v:any, i:number, a:any) => a.findIndex((t:any) => t.idPeticion === v.idPeticion) === i); this.notificacionesNuevas = unicas.filter((p: any) => p.estatus === 'PENDIENTE' && !p.leido).length; this.cdr.detectChanges(); } });
     } else { this.router.navigate(['/login$&6']); }
+  }
+
+  ngOnDestroy() {
+    if (this.intervaloIps) {
+      clearInterval(this.intervaloIps);
+      this.intervaloIps = null;
+    }
   }
 
   extraerError(err: any, msg: string): string {
@@ -310,5 +346,314 @@ export class SuperAdminComponent implements OnInit {
       },
       error: (err: any) => { this.alertService.mostrarAlerta('Error', err.error?.mensaje || 'No se pudo enviar.', 'error'); if (typeof grecaptcha !== 'undefined') grecaptcha.reset(); }
     });
+  }
+
+  // === MÉTODOS DEL PANEL ANTI-COYOTES E IPs ===
+  cargarPanelIps(mostrarSpinner: boolean = true) {
+    if (this.usuarioSesion?.rol !== 'Super Administrador') return;
+    if (mostrarSpinner) this.cargandoIps = true;
+    this.api.getPanelIps({
+      idSede: Number(this.filtroSedeIps || 0),
+      busquedaIp: this.busquedaIp,
+      vista: this.vistaIps,
+      umbral: Number(this.umbralSospechaIps || 2)
+    }).subscribe({
+      next: (res: any) => {
+        this.ipsResumen = res?.resumenTiempoReal || this.ipsResumen;
+        this.listaIps = res?.ips || [];
+        this.listaIpsBloqueadas = res?.bloqueadas || [];
+        this.cargandoIps = false;
+        this.cdr.detectChanges();
+      },
+      error: (err: any) => {
+        this.cargandoIps = false;
+        if (mostrarSpinner) {
+          this.alertService.mostrarAlerta('Error', this.extraerError(err, 'No se pudo cargar el monitoreo de IPs.'), 'error');
+        }
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  cambiarVistaIps(nuevaVista: 'sospechosas' | 'bloqueadas' | 'todas') {
+    this.vistaIps = nuevaVista;
+    this.cargarPanelIps(true);
+  }
+
+  buscarHistorialPorInput() {
+    const ip = (this.busquedaIp || '').trim();
+    if (!ip) {
+      this.cargarPanelIps(true);
+      return;
+    }
+    this.cargarPanelIps(false);
+    // Si escribió una IP completa (IPv4 o IPv6), también abrimos su historial directo
+    if (/^(\d{1,3}\.){3}\d{1,3}$/.test(ip) || ip.includes(':')) {
+      this.verHistorialIp(ip);
+    }
+  }
+
+  verHistorialIp(ip: string) {
+    const ipLimpia = (ip || '').trim();
+    if (!ipLimpia) return;
+    this.mostrarModalHistorialIp = true;
+    this.cargandoHistorialIp = true;
+    this.historialIpActual = null;
+    this.idSedeBloqueoHistorial = Number(this.filtroSedeIps || 0);
+    this.api.getHistorialIp(ipLimpia, Number(this.filtroSedeIps || 0)).subscribe({
+      next: (res: any) => {
+        this.historialIpActual = res;
+        this.cargandoHistorialIp = false;
+        this.cdr.detectChanges();
+      },
+      error: (err: any) => {
+        this.cargandoHistorialIp = false;
+        this.mostrarModalHistorialIp = false;
+        this.alertService.mostrarAlerta('Atención', this.extraerError(err, 'No se pudo consultar el historial de esa IP.'), 'warning');
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  cerrarModalHistorialIp() {
+    this.mostrarModalHistorialIp = false;
+    this.historialIpActual = null;
+  }
+
+  abrirModalBloqueoIp(ipInicial: string = '') {
+    this.bloqueoForm = {
+      ipOrigen: (ipInicial || this.busquedaIp || '').trim(),
+      idSede: Number(this.filtroSedeIps || 0),
+      motivo: 'Posible gestor externo / cibercafé acaparando citas'
+    };
+    this.mostrarModalBloqueoIp = true;
+  }
+
+  confirmarBloqueoIpModal() {
+    const ip = (this.bloqueoForm.ipOrigen || '').trim();
+    if (!ip) {
+      this.alertService.mostrarAlerta('Atención', 'Escriba la dirección IP que desea bloquear.', 'warning');
+      return;
+    }
+    this.procesandoBloqueoIp = true;
+    this.api.bloquearIp({
+      ipOrigen: ip,
+      idSede: Number(this.bloqueoForm.idSede || 0) || null,
+      motivo: (this.bloqueoForm.motivo || '').trim()
+    }).subscribe({
+      next: (res: any) => {
+        this.procesandoBloqueoIp = false;
+        this.mostrarModalBloqueoIp = false;
+        this.alertService.mostrarAlerta('IP Bloqueada (24h)', res.mensaje || 'IP bloqueada correctamente.', 'success');
+        this.cargarPanelIps(false);
+        if (this.mostrarModalHistorialIp && this.historialIpActual?.ipOrigen === ip) {
+          this.verHistorialIp(ip);
+        }
+      },
+      error: (err: any) => {
+        this.procesandoBloqueoIp = false;
+        this.alertService.mostrarAlerta('Error', this.extraerError(err, 'No se pudo bloquear la IP.'), 'error');
+      }
+    });
+  }
+
+  bloquearIpDesdeHistorial() {
+    const ip = this.historialIpActual?.ipOrigen;
+    if (!ip) return;
+    this.procesandoBloqueoIp = true;
+    this.api.bloquearIp({
+      ipOrigen: ip,
+      idSede: Number(this.idSedeBloqueoHistorial || 0) || null,
+      motivo: (this.motivoBloqueoHistorial || '').trim()
+    }).subscribe({
+      next: (res: any) => {
+        this.procesandoBloqueoIp = false;
+        this.alertService.mostrarAlerta('IP Bloqueada (24h)', res.mensaje || 'IP bloqueada por 24 horas.', 'success');
+        this.cargarPanelIps(false);
+        this.verHistorialIp(ip);
+      },
+      error: (err: any) => {
+        this.procesandoBloqueoIp = false;
+        this.alertService.mostrarAlerta('Error', this.extraerError(err, 'No se pudo bloquear la IP.'), 'error');
+      }
+    });
+  }
+
+  desbloquearIp(idBloqueo: number, ipOrigen: string) {
+    this.alertService.mostrarConfirmacion(
+      'Desbloquear Dirección IP',
+      `¿Desea retirar el bloqueo temporal de la IP ${ipOrigen}? Podrá volver a agendar citas de inmediato.`,
+      () => this.api.desbloquearIp(idBloqueo).subscribe({
+        next: (res: any) => {
+          this.alertService.mostrarAlerta('IP Desbloqueada', res.mensaje || 'Bloqueo retirado.', 'success');
+          this.cargarPanelIps(false);
+          if (this.mostrarModalHistorialIp && this.historialIpActual?.ipOrigen === ipOrigen) {
+            this.verHistorialIp(ipOrigen);
+          }
+        },
+        error: (err: any) => this.alertService.mostrarAlerta('Error', this.extraerError(err, 'No se pudo desbloquear la IP.'), 'error')
+      })
+    );
+  }
+
+  descargarPDFIps() {
+    const esBloqueadas = this.vistaIps === 'bloqueadas';
+    const registros = esBloqueadas ? this.listaIpsBloqueadas : this.listaIps;
+    if (!registros || registros.length === 0) {
+      this.alertService.mostrarAlerta('Aviso', 'No hay registros de IPs para exportar con los filtros actuales.', 'warning');
+      return;
+    }
+
+    const documento = new jsPDF();
+    const imagen = new Image();
+    imagen.src = 'images/Sin_titulo.png';
+
+    const sedeFiltro = Number(this.filtroSedeIps) > 0
+      ? (this.sedes.find(s => Number(s.idSede) === Number(this.filtroSedeIps))?.nombre || `Sede ${this.filtroSedeIps}`)
+      : 'Todas las sedes';
+
+    const generarTabla = (inicioY: number) => {
+      documento.setFontSize(13);
+      documento.setTextColor(5, 90, 28);
+      documento.setFont('helvetica', 'bold');
+      documento.text(
+        esBloqueadas ? 'Reporte de IPs Bloqueadas (Baneo Temporal 24h)' : 'Reporte de Monitoreo Anti-Coyotes y Control de IPs',
+        14,
+        inicioY
+      );
+
+      documento.setFontSize(9);
+      documento.setFont('helvetica', 'normal');
+      documento.setTextColor(80, 80, 80);
+      let y = inicioY + 6;
+      documento.text(`Generado el: ${new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' })} por ${this.usuarioSesion?.username || 'Super Admin'}`, 14, y);
+      y += 5;
+      const filtros = [`Sede: ${sedeFiltro}`, `Vista: ${this.vistaIps.toUpperCase()}`];
+      if (!esBloqueadas) filtros.push(`Umbral sospecha: ${this.umbralSospechaIps}+ citas activas`);
+      if (this.busquedaIp.trim()) filtros.push(`IP buscada: ${this.busquedaIp.trim()}`);
+      documento.setFont('helvetica', 'bold');
+      documento.text(`Filtros aplicados: ${filtros.join(' · ')}`, 14, y);
+      y += 6;
+
+      if (esBloqueadas) {
+        const filas = this.listaIpsBloqueadas.map((b: any) => [
+          b.ipOrigen,
+          b.sedeNombre,
+          b.motivo,
+          b.bloqueadoPor,
+          b.fechaBloqueo ? new Date(b.fechaBloqueo).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }) : '—',
+          b.tiempoRestanteTexto
+        ]);
+        autoTable(documento, {
+          head: [['Dirección IP', 'Alcance / Sede', 'Motivo', 'Bloqueó', 'Fecha Bloqueo', 'Expira en']],
+          body: filas,
+          startY: y,
+          theme: 'grid',
+          headStyles: { fillColor: [230, 0, 100], textColor: 255 },
+          styles: { fontSize: 7.5, cellPadding: 2 }
+        });
+      } else {
+        const filas = this.listaIps.map((item: any) => [
+          item.ipOrigen,
+          item.estaBloqueada ? 'BLOQUEADA 24H' : (item.esSospechosa ? 'SOSPECHOSA' : 'NORMAL'),
+          `${item.citasActivas} act / ${item.citasTotales} tot`,
+          `${item.telefonosDistintos} tel / ${item.correosDistintos} corr / ${item.curpsDistintas} CURP`,
+          item.citasNoAsistio,
+          item.sedesNombres || '—',
+          `${item.ultimoNavegador} / ${item.ultimoSistemaOperativo}`
+        ]);
+        autoTable(documento, {
+          head: [['IP Origen', 'Estado', 'Citas (Act/Tot)', 'Identidades Distintas', 'Inasist.', 'Sedes', 'Último Equipo']],
+          body: filas,
+          startY: y,
+          theme: 'grid',
+          headStyles: { fillColor: [5, 90, 28], textColor: 255 },
+          styles: { fontSize: 7.5, cellPadding: 2 }
+        });
+      }
+
+      documento.save(`Reporte_Control_IPs_${Date.now()}.pdf`);
+    };
+
+    imagen.onload = () => {
+      documento.addImage(imagen, 'PNG', 15, 10, 180, 25);
+      generarTabla(45);
+    };
+    imagen.onerror = () => {
+      documento.setFontSize(16);
+      documento.setTextColor(5, 90, 28);
+      documento.text('Registro Civil del Estado de San Luis Potosí', 14, 15);
+      generarTabla(25);
+    };
+  }
+
+  descargarPDFHistorialIp() {
+    const data = this.historialIpActual;
+    if (!data) return;
+
+    const documento = new jsPDF();
+    const imagen = new Image();
+    imagen.src = 'images/Sin_titulo.png';
+
+    const sedeFiltro = Number(this.filtroSedeIps) > 0
+      ? (this.sedes.find(s => Number(s.idSede) === Number(this.filtroSedeIps))?.nombre || `Sede ${this.filtroSedeIps}`)
+      : 'Todas las sedes';
+
+    const generar = (inicioY: number) => {
+      documento.setFontSize(13);
+      documento.setTextColor(5, 90, 28);
+      documento.setFont('helvetica', 'bold');
+      documento.text(`Historial Detallado de Dirección IP: ${data.ipOrigen}`, 14, inicioY);
+
+      documento.setFontSize(9);
+      documento.setFont('helvetica', 'normal');
+      documento.setTextColor(80, 80, 80);
+      let y = inicioY + 6;
+      documento.text(`Generado el: ${new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' })} por ${this.usuarioSesion?.username || 'Super Admin'} | Sede: ${sedeFiltro}`, 14, y);
+      y += 5;
+      const r = data.resumen || {};
+      documento.setFont('helvetica', 'bold');
+      documento.text(`Resumen: ${r.citasActivas || 0} citas activas | ${r.totalCitas || 0} totales | ${r.citasNoAsistio || 0} inasistencias | ${r.telefonosDistintos || 0} teléfonos | ${r.correosDistintos || 0} correos`, 14, y);
+      y += 5;
+      if (data.bloqueoActivo) {
+        documento.setTextColor(230, 0, 100);
+        documento.text(`BLOQUEO ACTIVO (Expira en ${data.bloqueoActivo.tiempoRestanteTexto}): ${data.bloqueoActivo.motivo}`, 14, y);
+        y += 5;
+      }
+      y += 2;
+
+      const filas = (data.citas || []).map((c: any) => [
+        c.folio,
+        c.fechaHoraInicio ? new Date(c.fechaHoraInicio).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }) : '—',
+        c.estatus,
+        c.ciudadano || c.curp,
+        c.telefono || '—',
+        c.correo || '—',
+        c.tramite,
+        c.sede
+      ]);
+
+      autoTable(documento, {
+        head: [['Folio', 'Fecha Cita', 'Estatus', 'Ciudadano / CURP', 'Teléfono', 'Correo', 'Trámite', 'Sede']],
+        body: filas.length ? filas : [['—', 'Sin citas registradas', '—', '—', '—', '—', '—', '—']],
+        startY: y,
+        theme: 'grid',
+        headStyles: { fillColor: [5, 90, 28], textColor: 255 },
+        styles: { fontSize: 7, cellPadding: 2 }
+      });
+
+      documento.save(`Historial_IP_${data.ipOrigen.replace(/[:.]/g, '_')}_${Date.now()}.pdf`);
+    };
+
+    imagen.onload = () => {
+      documento.addImage(imagen, 'PNG', 15, 10, 180, 25);
+      generar(45);
+    };
+    imagen.onerror = () => {
+      documento.setFontSize(16);
+      documento.setTextColor(5, 90, 28);
+      documento.text('Registro Civil del Estado de San Luis Potosí', 14, 15);
+      generar(25);
+    };
   }
 }
