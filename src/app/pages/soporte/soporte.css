@@ -1,0 +1,31 @@
+
+.filtros-soporte {
+  background: #fafafa;
+  border-inline-start: 4px solid #055a1c;
+  border-radius: .5rem;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+.filtros-soporte-campos {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, .7fr) minmax(0, 1.25fr);
+  gap: .75rem;
+}
+
+.filtros-soporte-campos label {
+  min-width: 0;
+  font-size: .8rem;
+  font-weight: 600;
+}
+
+.filtros-soporte-campos :is(input, select) {
+  margin-top: .3rem;
+  min-height: 40px;
+}
+
+@media (max-width: 767.98px) {
+  .filtros-soporte-campos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

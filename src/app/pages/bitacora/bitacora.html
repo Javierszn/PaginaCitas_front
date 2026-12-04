@@ -7,7 +7,8 @@
         <div class="card shadow-sm border-0 rounded-4 bg-white" style="border: 1px solid #f4f4f4 !important;">
           <div class="card-body p-4">
             
-            <div class="row g-3 align-items-end mb-1 p-3 rounded-3" style="background-color: #fafafa; border-left: 4px solid #055A1C;">
+            <div class="row g-3 align-items-end filtros-orden mb-1 p-3 rounded-3" style="background-color: #fafafa; border-left: 4px solid #055A1C;">
+            <rc-periodo [inicio]="fechaBitacora" [fin]="hasta" (limpiar)="textoBusquedaBitacora=tipoFiltro='';filtroSedeBitacora=0" (cambio)="fechaBitacora=$event[0];hasta=$event[1];cargarBitacora(1)"></rc-periodo>
               @if (usuarioSesion?.rol === 'Super Administrador') {
                 <div class="col-12 col-sm-6 col-md-2">
                   <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">FILTRAR POR SEDE</label>
@@ -17,23 +18,28 @@
                   </select>
                 </div>
               }
-              <div class="col-12 col-sm-6 col-md-2">
-                <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">FILTRAR POR DÍA</label>
-                <input type="date" class="form-control" [(ngModel)]="fechaBitacora" (change)="limpiarBusqueda()">
-              </div>
+              
+          <label class="col-12 col-sm-6 col-md-2 small fw-semibold">Acción
+            <select class="form-select" [(ngModel)]="tipoFiltro" (change)="cargarBitacora(1)">
+              <option value="">Todas</option>
+              <option value="INSERT">Insert</option>
+              <option value="UPDATE">Update</option>
+              <option value="DELETE">Delete</option>
+            </select>
+          </label>
               <div class="col-12" [class.col-md-8]="usuarioSesion?.rol === 'Super Administrador'" [class.col-md-10]="usuarioSesion?.rol !== 'Super Administrador'">
                 <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">BÚSQUEDA GLOBAL (FOLIO, EMPLEADO, ACCIÓN)</label>
                 <div class="d-flex flex-nowrap align-items-center gap-2 filter-search-controls">
                   <input type="text" class="form-control" style="flex: 1 1 150px; min-width: 110px;" placeholder="Folio, empleado o acción" [(ngModel)]="textoBusquedaBitacora" (keyup.enter)="cargarBitacora()">
                   <button class="btn btn-success fw-bold" (click)="cargarBitacora()"><i class="fa-solid fa-magnifying-glass"></i> Buscar</button>
-                  <button class="btn btn-success fw-bold shadow-sm" (click)="descargarPDF()"><i class="fa-solid fa-file-pdf me-2"></i> PDF</button>
+                  <rc-pdf [inicio]="fechaBitacora" [fin]="hasta" (pdf)="descargarPDF($event)"></rc-pdf>
                   @if(textoBusquedaBitacora) {
-                    <button class="btn btn-outline-secondary" (click)="limpiarBusqueda()" aria-label="Limpiar búsqueda"><i class="fa-solid fa-xmark"></i></button>
+                    <button class="btn btn-success fw-bold" (click)="limpiarBusqueda()" aria-label="Limpiar búsqueda"><i class="fa-solid fa-xmark"></i></button>
                   }
                 </div>
               </div>
             </div>
-            <small class="text-muted d-block mb-4" style="font-size: 0.7rem;">Nota: Buscar texto ignora el filtro de fecha.</small>
+            <small class="text-muted d-block mb-4" style="font-size: 0.7rem;">La búsqueda se combina con las fechas y la sede.</small>
 
             @if (cargandoBitacora) {
               <div class="text-center my-5 text-success">
@@ -77,8 +83,8 @@
                         <td class="text-center">
                           @if (log.puedeDeshacer) {
                             <button class="btn btn-sm btn-institutional-critical fw-semibold"
-                                    (click)="deshacerCambio(log.idBitacora)" title="Deshacer Cambio">
-                              <i class="fa-solid fa-rotate-left me-1"></i> Deshacer
+                                    (click)="deshacerCambio(log.idBitacora, log.tabla === 'Dias_Inhabiles')" title="Deshacer Cambio">
+                              <i class="fa-solid fa-rotate-left me-1"></i> {{ log.tabla === 'Dias_Inhabiles' ? 'Habilitar día' : 'Deshacer' }}
                             </button>
                           } @else {
                             <i class="fa-solid fa-minus text-muted"></i>

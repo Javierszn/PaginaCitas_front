@@ -454,3 +454,166 @@ body, h1, h2, h3, h4, h5, h6, p, a, button, input, select, label, small, strong,
         min-height: 44px;
     }
 }
+
+.volver-registro.btn {width:auto!important;height:auto!important;min-height:44px;gap:.5rem;font-size:.84rem}
+.subir-pagina {position:fixed;bottom:1.2rem;right:1rem;z-index:1025;width:46px;height:46px;border:0;border-radius:50%;background:#075b29;color:white;box-shadow:0 3px 12px #0003}
+.agenda-lista {display:grid;gap:1rem}
+.agenda-fila {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;gap:1rem;padding:1rem;border:1px solid #d7e4dc;border-radius:12px}
+.agenda-fila legend {float:none;width:auto;font-size:.95rem;font-weight:700;padding:0 .4rem;color:#075b29}
+.agenda-fila label {min-width:0;font-size:.85rem;font-weight:600}
+.agenda-fila input,.agenda-fila select {margin-top:.35rem;min-height:42px}
+.agenda-fila input[type=checkbox] {min-height:0;width:20px;height:20px;vertical-align:middle}
+.agenda-acciones {grid-column:1/-1;display:flex;gap:.7rem;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+:is(app-super-admin,app-dashboard,app-bitacora,app-soporte) .table-responsive {max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+@media(max-width:850px){
+ .agenda-fila {grid-template-columns:repeat(2,minmax(0,1fr))}
+ app-root header.sticky-top>.container {flex-wrap:wrap;gap:.5rem;justify-content:center!important}
+ app-root header.sticky-top>.container>div {max-width:100%;min-width:0}
+ app-root header.sticky-top .institutional-header-logo {max-width:48%!important;height:auto!important}
+ :is(app-super-admin,app-dashboard,app-bitacora,app-soporte) :is(.card,.card-body,.row>*,.modal-content,.d-flex>*) {min-width:0;max-width:100%}
+ :is(app-super-admin,app-dashboard,app-bitacora,app-soporte) :is(.card-header,.card-body,.modal-footer,.nav,.container).d-flex {flex-wrap:wrap;gap:.5rem}
+ :is(app-super-admin,app-dashboard,app-bitacora,app-soporte) :is(.btn,.form-control,.form-select) {min-height:42px}
+ :is(app-super-admin,app-dashboard,app-bitacora,app-soporte) td {overflow-wrap:break-word;min-width:7rem}
+ :is(app-super-admin,app-dashboard,app-bitacora,app-soporte) .modal-body {overflow:auto;max-height:70vh}
+}
+@media(max-width:480px){
+ .agenda-fila {grid-template-columns:1fr}
+ .agenda-acciones>* {width:100%}
+ .volver-registro.btn {padding:.35rem;font-size:.75rem}
+}
+
+@media(max-width:767px){
+ #tablaCitas,#tablaCitas tbody,#tablaCitas tr,#tablaCitas td {display:block;width:100%;min-width:0;white-space:normal}
+ #tablaCitas thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #tablaCitas tr {margin:.8rem 0;border:1px solid #d6e4dc;border-radius:12px;padding:.5rem}
+ #tablaCitas td {border:0;text-align:left!important;overflow-wrap:anywhere}
+ #tablaCitas td:not([colspan])::before {display:block;color:#476553;font-size:.78rem;font-weight:600}
+ #tablaCitas td:nth-child(1):not([colspan])::before {content:"Fecha y hora"}
+ #tablaCitas td:nth-child(2)::before {content:"Folio"}
+ #tablaCitas td:nth-child(3)::before {content:"Ciudadano"}
+ #tablaCitas td:nth-child(4)::before {content:"Trámite"}
+ #tablaCitas .badge {white-space:normal}
+ #tablaCitas button {margin-bottom:.3rem}
+}
+
+@media (max-width: 767.98px) {
+    app-root:has(app-dashboard, app-super-admin, app-soporte, app-bitacora) header.sticky-top {
+        position: static;
+    }
+
+    .table-responsive > :is(#tablaCitas, .personal-tabla, .soporte-tabla) {
+        min-width: 0;
+    }
+
+    :is(.personal-tabla, .soporte-tabla) :is(tbody, tr, td) {
+        display: block;
+        width: 100%;
+    }
+
+    :is(.personal-tabla, .soporte-tabla) thead {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+    }
+
+    :is(.personal-tabla, .soporte-tabla) tr {
+        margin-block: .75rem;
+        border: 1px solid #d6e4dc;
+        border-radius: 12px;
+        padding: .4rem;
+    }
+
+    .table-responsive > :is(.personal-tabla, .soporte-tabla) td {
+        border: 0;
+        max-width: 100% !important;
+        text-align: left !important;
+        overflow-wrap: anywhere;
+    }
+
+    :is(.personal-tabla, .soporte-tabla) .badge {
+        white-space: normal;
+    }
+
+    .personal-tabla td:nth-child(3)::before { content: "Sucursal"; }
+    .personal-tabla td:nth-child(4)::before { content: "Rol"; }
+    .soporte-tabla td:nth-child(4)::before { content: "Descripción"; }
+    .soporte-tabla td:nth-child(6):not(:empty)::before { content: "Respuesta"; }
+    :is(.personal-tabla, .soporte-tabla) td::before {
+        display: block;
+        color: #476553;
+        font-weight: 600;
+    }
+}
+
+.row:has(> div > .filter-search-controls){align-items:flex-end!important;row-gap:12px}
+.row:has(> div > .filter-search-controls)>:is(div,label){flex:1 1 185px;min-width:0;margin-bottom:0}
+.row:has(> div > .filter-search-controls)>div:has(.filter-search-controls){flex-basis:100%}
+.row:has(> div > .filter-search-controls) label{font-size:.78rem!important;text-transform:uppercase;font-weight:600;color:#485460}
+.row:has(> div > .filter-search-controls) :is(input,select,button){min-height:40px}
+.row:has(> div > .filter-search-controls) label>select{margin-top:.5rem}
+.filter-search-controls{flex-wrap:wrap!important}
+.filter-search-controls input{flex:1 1 240px}
+
+.filtros-orden > rc-periodo {flex:0 0 100%;width:100%;margin-top:0;margin-bottom:0}
+.filtros-orden > rc-periodo section {padding-bottom:.8rem;border-bottom:1px solid #dee2e6}
+
+/* Cuadros de recuperación, primer acceso y soporte. */
+.formulario-modal.modal {
+  height: 100dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: .75rem .75rem max(.75rem, env(safe-area-inset-bottom));
+}
+
+.formulario-modal .modal-dialog {
+  margin-inline: auto;
+  max-width: min(500px, 100%);
+}
+
+.formulario-modal .modal-content {
+  min-width: 0;
+}
+
+.formulario-modal .modal-body {
+  min-width: 0;
+}
+
+.formulario-modal .modal-header h5 {
+  min-width: 0;
+}
+
+.formulario-modal .formulario-captcha {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.formulario-modal .modal-footer {
+  gap: .35rem;
+}
+
+.formulario-modal textarea {
+  min-height: 5rem;
+  resize: vertical;
+}
+
+@media (max-width: 575.98px) {
+  .formulario-modal .modal-dialog {
+    margin-block: 0;
+    min-height: 0;
+  }
+
+  .formulario-modal :is(.form-control, .form-select) {
+    min-width: 0;
+    font-size: 1rem;
+  }
+
+  .formulario-modal .btn {
+    min-height: 44px;
+  }
+
+  .formulario-modal :is(.modal-header, .modal-body, .modal-footer) {
+    padding: 1rem !important;
+  }
+}

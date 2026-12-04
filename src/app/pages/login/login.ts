@@ -41,7 +41,8 @@ export class LoginComponent {
   // EL DESCONGELADOR:
   private cdr = inject(ChangeDetectorRef); 
 
-  iniciarSesion() { 
+  iniciarSesion() {
+    this.credenciales.username = this.credenciales.username.trim(); 
     if (!this.credenciales.username || !this.credenciales.password) { 
       this.alertService.mostrarAlerta('Atención', 'Por favor, ingrese usuario y contraseña.', 'warning'); 
       return; 
@@ -70,7 +71,7 @@ export class LoginComponent {
       error: (err: any) => { 
         this.cargandoLogin = false; 
         // Lanzamos tu alerta original y bonita:
-        this.alertService.mostrarAlerta('Acceso Denegado', err.error?.mensaje || 'Credenciales incorrectas.', 'error'); 
+        this.alertService.mostrarAlerta('Acceso Denegado', err.error?.mensaje || (err.status === 429 ? 'Demasiados intentos seguidos. Espera un momento e inténtalo de nuevo.' : 'Credenciales incorrectas.'), 'error');
         // Apagamos la bolita de carga:
         this.cdr.detectChanges(); 
       } 
@@ -140,7 +141,8 @@ export class LoginComponent {
         if (el) {
           el.innerHTML = '';
           this.widgetIdRecuperacion = grecaptcha.render('captcha-recuperacion', {
-            'sitekey': environment.recaptchaSiteKey
+            sitekey: environment.recaptchaSiteKey,
+            size: (el.closest('.modal-body')?.clientWidth ?? 0) < 370 ? 'compact' : 'normal'
           });
         }
       }
@@ -168,7 +170,8 @@ export class LoginComponent {
       this.alertService.mostrarAlerta('Atención', 'Ingrese su nombre de usuario.', 'warning');
       return;
     }
-    const token = typeof grecaptcha !== 'undefined' ? grecaptcha.getResponse(this.widgetIdRecuperacion) : null;
+    const token = typeof grecaptcha !== 'undefined' && this.widgetIdRecuperacion !== null
+      ? grecaptcha.getResponse(this.widgetIdRecuperacion) : null;
     if (!token) {
       this.alertService.mostrarAlerta('Atención', 'Por favor, marque la casilla de seguridad reCAPTCHA.', 'warning');
       return;

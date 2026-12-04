@@ -1,0 +1,28 @@
+
+.account-setup.modal {
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: .75rem .75rem max(.75rem, env(safe-area-inset-bottom));
+}
+.account-setup.modal .modal-dialog {
+  margin-inline: auto;
+  max-width: 500px;
+  min-height: calc(100% - 1.5rem);
+}
+.account-setup.modal .modal-content,
+.account-setup.modal .modal-body {
+  max-height: none;
+  overflow: visible;
+}
+.account-setup-body { padding: 2rem; }
+
+@media (max-width: 767.98px), (max-height: 700px) {
+  .account-setup.modal .modal-dialog { min-height: 0; }
+  .account-setup-body { padding: 1.15rem; }
+  .account-setup-body .fa-shield-halved { font-size: 2.5rem !important; }
+  .account-setup-body .form-control,
+  .account-setup-body .form-select { font-size: 1rem; }
+  .account-setup-body .btn { min-height: 44px; }
+}

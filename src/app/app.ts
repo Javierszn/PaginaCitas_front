@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
+import { HostListener, Component, inject, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms'; // <--- AQUÍ ESTÁ EL RESCATISTA
 import { Router, RouterModule } from '@angular/router';
@@ -13,6 +13,18 @@ import { ApiService } from './api.service';
   styleUrls: ['./app.css']
 })
 export class App implements OnInit, OnDestroy {
+  readonly avisoPrivacidadUrl = 'https://d3dac9gdq8t83x.cloudfront.net/media/archivos/ADP_SECRETARIA_GENERAL_INTEGRAL_1_OOG967V.pdf';
+  readonly telefonoContacto = '4441009000';
+  readonly correoContacto = 'sgg.drc@slp.gob.mx';
+  readonly mapaContacto = 'https://maps.google.com/?q=Sim%C3%B3n+Bol%C3%ADvar+965,+Zona+Centro,+San+Luis+Potos%C3%AD,+S.L.P.';
+
+  mostrarSubir = false;
+  @HostListener('window:scroll')
+  alDesplazar() { this.mostrarSubir = window.scrollY > 320; }
+  subir() {
+    window.scrollTo({top:0, behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+  }
+
   // Solo conservamos las variables de tu Modal de Alertas Originales
   mostrarAlerta: boolean = false;
   alertaTitulo: string = '';
@@ -115,6 +127,13 @@ export class App implements OnInit, OnDestroy {
   }
 
   // EL BOTÓN DEL LOGO QUE LLEVA A LA PÁGINA PRINCIPAL
+  confirmarSalida(e:Event) {
+    e.preventDefault();
+    const destino=(e.currentTarget as HTMLAnchorElement).href;
+    this.alertService.mostrarConfirmacion('¿Salir del portal de citas?',
+      'Vas a ir a la página del Registro Civil. Si tienes datos sin guardar, podrías perderlos.',
+      () => window.location.assign(destino));
+  }
   regresarPaso1() { 
     if (this.router.url === '/') {
       window.location.reload(); 

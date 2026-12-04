@@ -140,54 +140,9 @@
   }
 }
 
-.support-request-modal {
-  display: flex !important;
-  align-items: center;
-  justify-content: center;
-  padding: 0.75rem;
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-
-.support-request-dialog {
-  width: min(500px, 100%);
-  max-width: 500px;
-  height: calc(100dvh - 1.5rem);
-  max-height: calc(100dvh - 1.5rem);
-  margin: auto;
-}
-
-.support-request-content {
-  max-height: 100%;
-}
-
-.support-request-content .modal-body {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.support-request-content .modal-footer {
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.support-request-description {
-  min-height: 6rem;
-  max-height: 28dvh;
-  resize: vertical;
-  overflow-y: auto;
-}
-
-@media (max-width: 575.98px) {
-  .support-request-content .modal-header,
-  .support-request-content .modal-body,
-  .support-request-content .modal-footer {
-    padding: 1rem !important;
-  }
-
-  .support-request-content .modal-footer button {
-    flex: 1 1 100%;
-  }
+.filter-search-controls { flex-wrap: wrap; }
+.filter-search-controls > input { flex: 1 1 12rem; min-width: 0; }
+@media (max-width: 767.98px) {
+  .filter-search-controls > input { flex-basis: 100%; }
+  .filter-search-controls > .btn { min-height: 44px; }
 }

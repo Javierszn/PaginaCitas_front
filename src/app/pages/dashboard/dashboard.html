@@ -40,9 +40,13 @@
 
   <div class="card shadow-sm border-0 rounded-4 bg-white" style="border: 1px solid #f4f4f4 !important;">
     <div class="card-body p-4">
+      @if (usuarioSesion?.rol === 'Informes-Agendador') {
+        <a class="btn btn-success mb-3" routerLink="/admin/agendar">Agendar cita para un ciudadano</a>
+      }
       <h6 class="fw-bold mb-4 text-dark">Gestión de Citas</h6>
       
-      <div class="row g-3 align-items-end mb-1 p-3 rounded-3" style="background-color: #fafafa; border-left: 4px solid #055A1C;">
+      <div class="row g-3 align-items-end filtros-orden mb-1 p-3 rounded-3" style="background-color: #fafafa; border-left: 4px solid #055A1C;">
+            <rc-periodo [inicio]="fechaDashboard" [fin]="hasta" (limpiar)="textoBusquedaDashboard=filtroTramite=tipoFiltro='';filtroSedeDashboard=0" (cambio)="fechaDashboard=$event[0];hasta=$event[1];cargarCitasDashboard(1)"></rc-periodo>
         @if (usuarioSesion?.rol === 'Super Administrador') {
           <div class="col-12 col-sm-6 col-md-2">
             <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">FILTRAR POR SEDE</label>
@@ -52,13 +56,23 @@
             </select>
           </div>
         }
-        <div class="col-12 col-sm-6 col-md-2">
-          <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">FILTRAR POR DÍA</label>
-          <input type="date" class="form-control" [(ngModel)]="fechaDashboard" (change)="limpiarBusqueda()">
-        </div>
+        
+          <label class="col-12 col-sm-6 col-md-2 small fw-semibold">Estado de cita
+            <select class="form-select" [(ngModel)]="tipoFiltro" (change)="cargarCitasDashboard(1)">
+              <option value="">Todas</option>
+              <option value="PROGRAMADA">Programada</option>
+              <option value="REPROGRAMADA">Reprogramada</option>
+              <option value="CONFIRMADA">Confirmada</option>
+              <option value="ATENDIDA">Atendida</option>
+              <option value="NO_ASISTIO">No asistio</option>
+              <option value="CANCELADA">Cancelada</option>
+              <option value="CANCELADA_INHABIL">Cancelada inhabil</option>
+              <option value="PRESENCIAL_PENDIENTE">Presencial pendiente</option>
+            </select>
+          </label>
         <div class="col-12 col-md-3">
           <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">FILTRAR POR TRÁMITE</label>
-          <select class="form-select" [(ngModel)]="filtroTramite" (change)="aplicarFiltroTramite()">
+          <select class="form-select" [(ngModel)]="filtroTramite" (change)="cargarCitasDashboard(1)">
             <option value="">Todos los trámites</option>
             @for (tramite of tramitesUnicos; track tramite) {
               <option [value]="tramite">{{ tramite }}</option>
@@ -67,8 +81,8 @@
         </div>
         <div class="col-12" [class.col-md-5]="usuarioSesion?.rol === 'Super Administrador'" [class.col-md-7]="usuarioSesion?.rol !== 'Super Administrador'">
           <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">BÚSQUEDA GLOBAL (FOLIO, NOMBRE O CURP)</label>
-          <div class="d-flex flex-nowrap align-items-center gap-2 filter-search-controls">
-            <input type="text" class="form-control" style="flex: 1 1 120px; min-width: 100px;" placeholder="Folio, nombre o CURP" [(ngModel)]="textoBusquedaDashboard" (keyup.enter)="cargarCitasDashboard()">
+          <div class="d-flex align-items-center gap-2 filter-search-controls">
+            <input type="text" class="form-control" placeholder="Folio, nombre o CURP" aria-label="Folio, nombre o CURP" [(ngModel)]="textoBusquedaDashboard" (keyup.enter)="cargarCitasDashboard()">
             <button class="btn btn-success fw-bold" (click)="cargarCitasDashboard()" [disabled]="cargandoCitasDashboard">
               @if (cargandoCitasDashboard) { <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span> Cargando... }
               @else { <i class="fa-solid fa-magnifying-glass"></i> Buscar }
@@ -76,16 +90,14 @@
             
             <!-- BOTÓN PDF OCULTO PARA VENTANILLA -->
             @if (usuarioSesion?.rol === 'Super Administrador' || usuarioSesion?.rol === 'Administrador') {
-              <button class="btn btn-success fw-bold shadow-sm" (click)="exportarPDF('tablaCitas', 'Reporte de Citas Programadas')"><i class="fa-solid fa-file-pdf me-2"></i> PDF</button>
+              <rc-pdf [inicio]="fechaDashboard" [fin]="hasta" (pdf)="exportarPDF($event)"></rc-pdf>
             }
 
-            @if(textoBusquedaDashboard || filtroTramite) {
-              <button class="btn btn-outline-secondary" (click)="limpiarBusqueda()" aria-label="Limpiar búsqueda"><i class="fa-solid fa-xmark"></i></button>
-            }
+            
           </div>
         </div>
       </div>
-      <small class="text-muted d-block mb-4" style="font-size: 0.7rem;">Nota: Buscar texto ignora filtros de fecha y trámite.</small>
+      
 
       <div class="table-responsive">
         @if (cargandoCitasDashboard && citasDia.length > 0) {
@@ -93,6 +105,7 @@
             <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Actualizando citas...
           </div>
         }
+        <small role="status" [class.text-danger]="actualizacionFallida">{{actualizacionFallida ? 'No se pudo actualizar. Se volverá a intentar automáticamente.' : 'Actualización automática cada 5 segundos'}}</small>
         <table id="tablaCitas" class="table table-hover align-middle" style="font-size: 0.85rem;">
           <thead style="background-color: #fdfdfd;">
             <tr>
@@ -151,7 +164,7 @@
                 </td>
                 <td class="text-center">
                   @if (cita.estatus === 'PROGRAMADA' || cita.estatus === 'REPROGRAMADA' || cita.estatus === 'PRESENCIAL_PENDIENTE') {
-                    @if (usuarioSesion?.rol === 'Informes') {
+                    @if ((usuarioSesion?.rol === 'Informes' || usuarioSesion?.rol === 'Informes-Agendador')) {
                       <button class="btn btn-sm btn-primary me-2 fw-semibold" title="Confirmar llegada"
                               (click)="actualizarEstatusCita(cita.folio, 'CONFIRMADA')">
                         <i class="fa-solid fa-thumbs-up me-1"></i> Confirmar llegada
@@ -159,7 +172,7 @@
                     } @else {
                       <span class="text-muted" style="font-size: 0.75rem;">Pendiente de confirmación en Informes</span>
                     }
-                  } @else if (cita.estatus === 'CONFIRMADA' && usuarioSesion?.rol === 'Informes') {
+                  } @else if (cita.estatus === 'CONFIRMADA' && (usuarioSesion?.rol === 'Informes' || usuarioSesion?.rol === 'Informes-Agendador')) {
                     <span class="text-muted" style="font-size: 0.75rem;">Confirmada</span>
                   } @else if (cita.estatus === 'CONFIRMADA') {
                     <button class="btn btn-sm btn-success me-2 fw-semibold" title="Marcar Atendida"
@@ -194,6 +207,13 @@
             }
           </tbody>
         </table>
+        @if (totalPaginasCitas > 1) {
+          <nav class="d-flex align-items-center justify-content-center flex-wrap gap-2" aria-label="Páginas de citas">
+            <button class="btn btn-outline-success" [disabled]="paginaActualCitas <= 1" (click)="cargarCitasDashboard(paginaActualCitas-1)">Anterior</button>
+            {{paginaActualCitas}} de {{totalPaginasCitas}}
+            <button class="btn btn-outline-success" [disabled]="paginaActualCitas >= totalPaginasCitas" (click)="cargarCitasDashboard(paginaActualCitas+1)">Siguiente</button>
+          </nav>
+        }
       </div>
     </div>
   </div>
@@ -212,7 +232,11 @@
       </div>
       
       <div class="modal-body p-4 text-start" style="max-height: 60vh; overflow-y: auto; background-color: #ffffff;">
-        @for (mp of misPeticiones; track mp.idPeticion) {
+        <div class="row g-2 mb-3">
+          <rc-periodo [inicio]="avisoDesde" [fin]="avisoHasta" (limpiar)="avisoTexto=''" (cambio)="avisoDesde=$event[0];avisoHasta=$event[1];"></rc-periodo>
+          <label class="col-12">Buscar notificación<input class="form-control" [(ngModel)]="avisoTexto"></label>
+        </div>
+        @for (mp of avisosVisibles; track mp.idPeticion) {
           <div class="card mb-3 border-0 shadow-sm" style="background-color: #f8f9fa; border-left: 4px solid #055A1C !important;">
             <div class="card-body">
                <div class="d-flex justify-content-between mb-2">
@@ -231,7 +255,7 @@
             </div>
           </div>
         }
-        @if (misPeticiones.length === 0) {
+        @if (avisosVisibles.length === 0) {
           <div class="text-center my-5 text-muted">
             <i class="fa-solid fa-inbox fs-1 mb-3"></i>
             <p>No tienes notificaciones ni peticiones recientes.</p>
@@ -271,13 +295,13 @@
 @if (mostrarModalPeticion) {
 <div class="modal-backdrop fade show" style="z-index: 1050; background-color: rgba(0,0,0,0.6);"></div>
 
-<div class="modal d-block support-request-modal" tabindex="-1" style="z-index: 1055;">
+<div class="modal d-block formulario-modal support-request-modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="peticion-titulo" style="z-index: 1055;">
   <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable support-request-dialog">
     <div class="modal-content rounded-4 border-0 shadow-lg support-request-content" style="animation: dropIn 0.3s ease;">
       
       <div class="modal-header bg-light border-0 px-4 py-3">
-        <h5 class="fw-bold text-dark mb-0"><i class="fa-solid fa-headset me-2" style="color: #055A1C;"></i>Centro de Soporte</h5>
-        <button type="button" class="btn-close" (click)="cerrarModalPeticion()"></button>
+        <h5 id="peticion-titulo" class="fw-bold text-dark mb-0"><i class="fa-solid fa-headset me-2" style="color: #055A1C;"></i>Centro de Soporte</h5>
+        <button type="button" class="btn-close" aria-label="Cerrar Centro de Soporte" (click)="cerrarModalPeticion()"></button>
       </div>
       
       <div class="modal-body p-4 text-start">
@@ -313,7 +337,7 @@
         
         <!-- BLINDAJE DE SEGURIDAD: GOOGLE reCAPTCHA (Renderizado Dinámico) -->
           <div class="mb-3 d-flex justify-content-center">
-            <div id="recaptcha-soporte"></div>
+            <div id="recaptcha-soporte" class="formulario-captcha"></div>
           </div>
 
       </div>

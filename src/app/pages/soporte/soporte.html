@@ -6,17 +6,33 @@
 
         <div class="card shadow-sm border-0 rounded-4 bg-white" style="border: 1px solid #f4f4f4 !important;">
           <div class="card-body p-4">
-            <div class="row mb-3">
-              <div class="col-md-4">
-                <label class="form-label fw-bold small text-secondary">FILTRAR POR SEDE</label>
-                <select class="form-select" [(ngModel)]="filtroSede" (change)="cargarPeticionesAdmin()">
-                  <option [ngValue]="0">Todas las sedes</option>
-                  @for (sede of sedes; track sede.idSede) { <option [ngValue]="sede.idSede">{{ sede.nombre }}</option> }
-                </select>
+            <div class="filtros-soporte">
+              <rc-periodo [inicio]="petDesde" [fin]="petHasta" (limpiar)="buscar=estado='';filtroSede=0"
+                          (cambio)="actualizarPeriodo($event)"></rc-periodo>
+              <div class="filtros-soporte-campos">
+                <label>Sede
+                  <select class="form-select" [(ngModel)]="filtroSede" (change)="cargarPeticionesAdmin()">
+                    <option [ngValue]="0">Todas las sedes</option>
+                    @for (sede of sedes; track sede.idSede) {
+                      <option [ngValue]="sede.idSede">{{ sede.nombre }}</option>
+                    }
+                  </select>
+                </label>
+                <label>Estado
+                  <select class="form-select" [(ngModel)]="estado">
+                    <option value="">Todos</option>
+                    <option value="PENDIENTE">Pendiente</option>
+                    <option value="RESUELTA">Resuelta</option>
+                  </select>
+                </label>
+                <label>Buscar petición
+                  <input class="form-control" type="search" placeholder="Persona, tipo o texto" [(ngModel)]="buscar">
+                </label>
               </div>
             </div>
+            <p class="small text-muted" role="status">{{ actualizacionFallida ? 'No se pudo actualizar. Se volverá a intentar automáticamente.' : 'Actualización automática cada 5 segundos' }}</p>
             <div class="table-responsive">
-              <table class="table table-hover align-middle" style="font-size: 0.85rem;">
+              <table class="table table-hover align-middle soporte-tabla" style="font-size: 0.85rem;">
                 <thead style="background-color: #fdfdfd;">
                   <tr>
                     <th class="py-3 text-secondary">Fecha</th>
@@ -29,7 +45,7 @@
                   </tr>
                 </thead>
                 <tbody>
-                  @for (p of peticionesSistema; track p.idPeticion) {
+                  @for (p of visibles; track p.idPeticion) {
                     <tr>
                       <td class="text-nowrap">{{ p.fecha | date:'short' }}</td>
                       <td class="fw-bold text-dark">{{ p.nombreCompleto || p.username }}<small class="d-block text-muted">{{ p.username }}</small>@if (p.correo) { <small class="d-block text-primary">{{ p.correo }}</small> }</td>
@@ -56,7 +72,7 @@
                       </td>
                     </tr>
                   }
-                  @if (peticionesSistema.length === 0) {
+                  @if (visibles.length === 0) {
                     <tr>
                       <td colspan="7" class="text-center py-4 text-muted">Bandeja de entrada limpia. No hay peticiones.</td>
                     </tr>

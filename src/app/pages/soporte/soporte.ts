@@ -1,4 +1,6 @@
-import { Component, inject, OnInit, ChangeDetectorRef } from '@angular/core';
+import {PeriodoComponent} from '../../periodo';
+import { coincide, enPeriodo } from '../../filtros';
+import { Component, inject, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
@@ -9,11 +11,11 @@ import { AlertService } from '../../alert.service'; // <--- NUESTRO MENSAJERO
 @Component({
   selector: 'app-soporte',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [PeriodoComponent, CommonModule, FormsModule, RouterModule],
   templateUrl: './soporte.html',
   styleUrls: ['./soporte.css']
 })
-export class SoporteComponent implements OnInit {
+export class SoporteComponent implements OnInit, OnDestroy {
   usuarioSesion: any = null;
   sedes: any[] = [];
   filtroSede = 0;
@@ -42,6 +44,18 @@ export class SoporteComponent implements OnInit {
     return mensajePredeterminado;
   }
 
+  petDesde = ''; petHasta = ''; buscar = ''; estado = '';
+  get visibles() {
+    return this.peticionesSistema.filter(p => enPeriodo(p.fecha,this.petDesde,this.petHasta)
+      && (!this.estado || p.estatus === this.estado)
+      && coincide(this.buscar,p.nombreCompleto,p.username,p.tipo,p.descripcion,p.respuesta,p.idPeticion));
+  }
+  actualizarPeriodo([desde, hasta]: string[]) {
+    this.petDesde = desde;
+    this.petHasta = hasta;
+    this.cargarPeticionesAdmin();
+  }
+
   ngOnInit() {
     const sessionUser = sessionStorage.getItem('usuarioRC');
     if (sessionUser) {
@@ -53,19 +67,38 @@ export class SoporteComponent implements OnInit {
       }
       this.api.getSedes().subscribe({ next: (sedes: any) => { this.sedes = ordenarSedesParaMostrar(sedes); this.cdr.detectChanges(); } });
       this.cargarPeticionesAdmin();
+      this.intervaloPeticiones = setInterval(() => {
+        if (!document.hidden && (!this.consultaPeticiones || this.consultaPeticiones.closed))
+          this.cargarPeticionesAdmin(true);
+      }, 5000);
     } else {
       this.router.navigate(['/login$&6']);
     }
   }
 
-  cargarPeticionesAdmin() { 
-    this.api.getPeticionesAdmin(this.filtroSede).subscribe({ 
+  private intervaloPeticiones?: ReturnType<typeof setInterval>;
+  private consultaPeticiones?: import('rxjs').Subscription;
+  actualizacionFallida = false;
+
+  ngOnDestroy() {
+    clearInterval(this.intervaloPeticiones);
+    this.consultaPeticiones?.unsubscribe();
+  }
+
+  cargarPeticionesAdmin(silencioso = false) {
+    this.consultaPeticiones?.unsubscribe();
+    this.consultaPeticiones = this.api.getPeticionesAdmin(this.filtroSede).subscribe({
       next: (res: any) => { 
+        this.actualizacionFallida = false;
         this.peticionesSistema = res; 
         this.notificacionesNuevas = this.peticionesSistema.filter((p: any) => p.estatus === 'PENDIENTE' && p.leido === false).length; 
         this.cdr.detectChanges(); 
       },
-      error: () => this.alertService.mostrarAlerta('Error', 'No se pudieron cargar las peticiones.', 'error')
+      error: () => {
+        this.actualizacionFallida = true;
+        if (!silencioso) this.alertService.mostrarAlerta('Error', 'No se pudieron cargar las peticiones.', 'error');
+        this.cdr.markForCheck();
+      }
     }); 
   }
   

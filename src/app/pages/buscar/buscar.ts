@@ -63,7 +63,10 @@ export class BuscarComponent implements OnInit {
         if (typeof grecaptcha !== 'undefined') grecaptcha.reset(this.widgetIdBuscar); 
       },
       error: (err: any) => { 
-        this.alertService.mostrarAlerta('Folio no encontrado', err.error.mensaje || "Verifique el folio e intente de nuevo.", 'warning'); 
+        const mensaje = err.error?.mensaje;
+        const sinCita = err.status === 404 && mensaje === 'No se encontró ninguna cita registrada con este folio.';
+        this.alertService.mostrarAlerta(sinCita ? 'Folio no encontrado' : 'No se pudo consultar la cita',
+          mensaje || 'Intente nuevamente en unos momentos.', 'warning'); 
         this.cargandoConsulta = false; 
         this.cdr.detectChanges(); 
         if (typeof grecaptcha !== 'undefined') grecaptcha.reset(this.widgetIdBuscar); 

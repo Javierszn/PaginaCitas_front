@@ -1,3 +1,5 @@
+import {PdfComponent,PeriodoComponent} from '../../periodo';
+import { coincide, enPeriodo, periodo, todasLasPaginas } from '../../filtros';
 import { Component, inject, OnInit, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -14,7 +16,7 @@ declare var grecaptcha: any;
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [PdfComponent,PeriodoComponent, CommonModule, FormsModule, RouterModule],
   templateUrl: './dashboard.html',
   styleUrls: ['./dashboard.css']
 })
@@ -32,6 +34,9 @@ export class DashboardComponent implements OnInit {
     month: '2-digit',
     day: '2-digit'
   }).format(new Date());
+  tipoFiltro = '';
+  hasta = this.fechaDashboard;
+  incluirPendientes = false;
   textoBusquedaDashboard: string = '';
   cargandoCitasDashboard: boolean = false;
   paginaActualCitas: number = 1;
@@ -42,6 +47,11 @@ export class DashboardComponent implements OnInit {
   mostrarBandeja: boolean = false;
   mostrarModalPeticion: boolean = false;
   misPeticiones: any[] = [];
+  avisoDesde = ''; avisoHasta = ''; avisoTexto = '';
+  get avisosVisibles() {
+    return this.misPeticiones.filter(p => enPeriodo(p.fecha,this.avisoDesde,this.avisoHasta)
+      && coincide(this.avisoTexto,p.tipo,p.descripcion,p.respuesta,p.estatus));
+  }
   nuevaPeticion = { username: '', tipo: 'SOPORTE TÉCNICO', descripcion: '' };
   
   peticionDesdeLogin: boolean = false;
@@ -60,6 +70,15 @@ export class DashboardComponent implements OnInit {
   private cdr = inject(ChangeDetectorRef); 
   private alertService = inject(AlertService); // INYECCIÓN
 
+  actualizacionFallida = false;
+  private consulta?: import('rxjs').Subscription;
+  private refresco?: ReturnType<typeof setInterval>;
+  ngOnDestroy() {
+    clearInterval(this.refresco);
+    this.consulta?.unsubscribe();
+    this.consultaPeticiones?.unsubscribe();
+  }
+
   ngOnInit() {
     const sessionUser = sessionStorage.getItem('usuarioRC');
     if (sessionUser) {
@@ -69,20 +88,16 @@ export class DashboardComponent implements OnInit {
         return;
       }
       this.cargarCitasDashboard(1);
+      this.refresco = setInterval(() => {
+        if (document.hidden) return;
+        if (!this.evitarBucleCitas) this.cargarCitasDashboard(this.paginaActualCitas, true);
+        this.refrescarNotificaciones();
+      }, 5000);
 
       if (this.usuarioSesion.rol === 'Super Administrador') {
         this.api.getSedes().subscribe({ next: (sedes: any) => { this.sedes = ordenarSedesParaMostrar(sedes); this.filtroSedeDashboard = 0; this.cdr.detectChanges(); } });
-        this.api.getPeticionesAdmin().subscribe({ 
-          next: (res: any) => { 
-            // ARREGLO DEL BUG: Eliminamos clones (datos repetidos) de la base de datos
-            const unicas = res.filter((v:any, i:number, a:any) => a.findIndex((t:any) => t.idPeticion === v.idPeticion) === i);
-            this.notificacionesNuevas = unicas.filter((p: any) => p.estatus === 'PENDIENTE' && !p.leido).length; 
-            this.cdr.detectChanges(); 
-          } 
-        });
-      } else {
-        this.cargarMisPeticiones();
       }
+      this.refrescarNotificaciones();
     } else {
       this.router.navigate(['/login$&6']);
     }
@@ -126,27 +141,22 @@ export class DashboardComponent implements OnInit {
     });
   }
 
-  cargarCitasDashboard(paginaSolicitada: number = 1) { 
-    if (this.evitarBucleCitas) return;
+  cargarCitasDashboard(paginaSolicitada: number = 1, silencioso = false) { 
+    this.consulta?.unsubscribe();
     this.evitarBucleCitas = true;
-    this.cargandoCitasDashboard = true;
+    this.cargandoCitasDashboard = !silencioso;
 
-    let queryParams = `?pagina=${paginaSolicitada}&registrosPorPagina=50`; 
-    if (this.textoBusquedaDashboard && this.textoBusquedaDashboard.trim().length > 0) { 
-      queryParams += `&busqueda=${encodeURIComponent(this.textoBusquedaDashboard)}`; 
-    } else { 
-      queryParams += `&fecha=${this.fechaDashboard}`; 
-    } 
-    
+    const queryParams = this.parametros(paginaSolicitada);
     const sedeConsulta = this.usuarioSesion.rol === 'Super Administrador' ? this.filtroSedeDashboard : this.usuarioSesion.idSede;
-    this.api.getCitasPorSede(sedeConsulta, queryParams).subscribe({ 
+    this.consulta = this.api.getCitasPorSede(sedeConsulta, queryParams).subscribe({
       next: (res: any) => { 
+        this.actualizacionFallida = false;
         const data = res.datos || []; 
         this.paginaActualCitas = res.paginaActual || 1;
         this.totalPaginasCitas = res.totalPaginas || 1;
         const tramites = [...new Set(data.map((c: any) => c.tramite))] as string[];
         this.citasDiaOriginales = data; 
-        this.tramitesUnicos = tramites; 
+        this.tramitesUnicos = res.tramites ?? tramites; 
         this.aplicarFiltroTramite(); 
         this.evitarBucleCitas = false; 
         this.cargandoCitasDashboard = false;
@@ -155,10 +165,17 @@ export class DashboardComponent implements OnInit {
       error: () => {
         this.evitarBucleCitas = false; 
         this.cargandoCitasDashboard = false;
-        this.alertService.mostrarAlerta('Error', 'No se pudieron cargar las citas.', 'error');
+        this.actualizacionFallida = true;
+        if (!silencioso) this.alertService.mostrarAlerta('Error', 'No se pudieron cargar las citas.', 'error');
         this.cdr.detectChanges();
       } 
     }); 
+  }
+
+  parametros(pagina: number,a=this.fechaDashboard,b=this.hasta) {
+    return '?pagina=' + pagina + '&registrosPorPagina=50' + periodo(a,b)
+      + '&busqueda=' + encodeURIComponent(this.textoBusquedaDashboard.trim())
+      + '&estatus=' + this.tipoFiltro + '&tramite=' + encodeURIComponent(this.filtroTramite);
   }
 
   aplicarFiltroTramite() { 
@@ -167,7 +184,7 @@ export class DashboardComponent implements OnInit {
     this.cdr.detectChanges();
   }
 
-  limpiarBusqueda() { this.textoBusquedaDashboard = ''; this.filtroTramite = ''; this.cargarCitasDashboard(1); }
+  limpiarBusqueda() { this.textoBusquedaDashboard = ''; this.filtroTramite = this.tipoFiltro = ''; this.fechaDashboard = this.hasta = ''; this.cargarCitasDashboard(1); }
 
   actualizarEstatusCita(folio: string, nuevoEstatus: string) { 
     this.api.actualizarEstatusCita(folio, { nuevoEstatus: nuevoEstatus, idUsuarioInterno: this.usuarioSesion.idUsuario }).subscribe({ 
@@ -186,13 +203,24 @@ export class DashboardComponent implements OnInit {
   irABitacora() { this.router.navigate(['/admin/bitacora']); } 
   irASuperAdmin() { this.router.navigate(['/admin/super']); } 
 
-  exportarPDF(idTabla: string, tituloReporte: string) {
-    const doc = new jsPDF(); const img = new Image(); img.src = 'images/Sin_titulo.png';
-    img.onload = () => { doc.addImage(img, 'PNG', 15, 10, 180, 25); this.generarContenidoReporte(doc, idTabla, tituloReporte, 45); };
-    img.onerror = () => { doc.setFontSize(16); doc.setTextColor(5, 90, 28); doc.text('Registro Civil', 14, 15); this.generarContenidoReporte(doc, idTabla, tituloReporte, 25); };
+  exportarPDF([a,b]:string[]) {
+    const tituloReporte='Reporte de Citas';
+    const sede = this.usuarioSesion.rol === 'Super Administrador' ? this.filtroSedeDashboard : this.usuarioSesion.idSede;
+    const filtros = this.parametros(1,a,b).slice('?pagina=1'.length);
+    todasLasPaginas(p => this.api.getCitasPorSede(sede, '?pagina=' + p + filtros)).subscribe({
+      next: filas => filas.length ? this.imprimir(filas, tituloReporte,a,b)
+        : this.alertService.mostrarAlerta('Sin resultados', 'No hay citas para los filtros seleccionados.', 'warning'),
+      error: () => this.alertService.mostrarAlerta('Error', 'No se pudo generar el reporte completo. Revisa las fechas.', 'error')
+    });
   }
 
-  generarContenidoReporte(doc: any, idTabla: string, tituloReporte: string, startY: number) {
+  imprimir(filas: any[], tituloReporte: string,a:string,b:string) {
+    const doc = new jsPDF(); const img = new Image(); img.src = 'images/Sin_titulo.png';
+    img.onload = () => { doc.addImage(img, 'PNG', 15, 10, 180, 25); this.generarContenidoReporte(doc, filas, tituloReporte,a,b, 45); };
+    img.onerror = () => { doc.setFontSize(16); doc.setTextColor(5, 90, 28); doc.text('Registro Civil', 14, 15); this.generarContenidoReporte(doc, filas, tituloReporte,a,b, 25); };
+  }
+
+  generarContenidoReporte(doc: any, filas: any[], tituloReporte: string,a:string,b:string, startY: number) {
     doc.setFontSize(13); doc.setTextColor(5, 90, 28); doc.setFont("helvetica", "bold"); doc.text(tituloReporte, 14, startY);
     doc.setFontSize(9); doc.setFont("helvetica", "normal"); doc.setTextColor(80, 80, 80);
     let y = startY + 6; doc.text(`Generado el: ${new Date().toLocaleString()} por el usuario: ${this.usuarioSesion?.username || 'Sistema'}`, 14, y); y += 5; doc.text(`Sede operativa del usuario: ${this.usuarioSesion?.sede || 'Global'}`, 14, y); y += 5;
@@ -201,27 +229,48 @@ export class DashboardComponent implements OnInit {
       : (this.usuarioSesion?.sede || 'Sede asignada');
     const filtros = [`Sede: ${sedeFiltro}`];
     if (this.textoBusquedaDashboard.trim()) filtros.push(`Búsqueda: ${this.textoBusquedaDashboard.trim()}`);
-    else if (this.fechaDashboard) filtros.push(`Fecha: ${this.fechaDashboard}`);
+    if (this.tipoFiltro) filtros.push('Estado de cita: ' + this.tipoFiltro);
+    filtros.push(`Desde ${a || 'el inicio'} hasta ${b || 'la última fecha'}`);
+    if (this.incluirPendientes) filtros.push('Incluye turnos presenciales vigentes fuera del rango');
     if (this.filtroTramite) filtros.push(`Trámite: ${this.filtroTramite}`);
     doc.setFont("helvetica", "bold");
     const textoFiltros = doc.splitTextToSize(`Filtros aplicados: ${filtros.join(' · ')}`, 180);
     doc.text(textoFiltros, 14, y); y += textoFiltros.length * 4 + 4;
-    autoTable(doc, { html: `#${idTabla}`, startY: y, theme: 'grid', headStyles: { fillColor: [5, 90, 28], textColor: 255 }, alternateRowStyles: { fillColor: [255, 255, 255] }, styles: { fontSize: 7, cellPadding: 1, textColor: [0, 0, 0], lineColor: [200, 200, 200] },
+    autoTable(doc, { head: [['Fecha y hora','Folio','Ciudadano / CURP','Sede','Trámite','Estado']],
+      body: filas.map(c => [c.fechaStr+' '+c.hora,c.folio,[c.ciudadano,c.curp].filter(Boolean).join(' / '),c.sede,c.tramite,c.estatus]), startY: y, theme: 'grid', headStyles: { fillColor: [5, 90, 28], textColor: 255 }, alternateRowStyles: { fillColor: [255, 255, 255] }, styles: { fontSize: 7, cellPadding: 1, textColor: [0, 0, 0], lineColor: [200, 200, 200] },
       didParseCell: (data: any) => { if (data.section === 'body' && data.cell.text && data.cell.text.length > 0) { for (let i = 0; i < data.cell.text.length; i++) { data.cell.text[i] = data.cell.text[i].replace(/(\d{2}:\d{2})(\d{2}\/\d{2}\/\d{4})/, '$1\n$2'); } } }
     });
     doc.save(`${tituloReporte.replace(/ /g, '_')}_${new Date().getTime()}.pdf`);
   }
 
+  private consultaPeticiones?: import('rxjs').Subscription;
+
+  private refrescarNotificaciones() {
+    if (this.consultaPeticiones && !this.consultaPeticiones.closed) return;
+    if (this.usuarioSesion?.rol !== 'Super Administrador') {
+      this.cargarMisPeticiones();
+      return;
+    }
+    this.consultaPeticiones = this.api.contarPeticionesPendientes().subscribe({
+      next: cantidad => {
+        this.notificacionesNuevas = cantidad;
+        this.cdr.markForCheck();
+      },
+      error: () => {}
+    });
+  }
+
   cargarMisPeticiones() {
     if (!this.usuarioSesion) return;
-    this.api.getMisPeticiones(this.usuarioSesion.username).subscribe({
+    this.consultaPeticiones = this.api.getMisPeticiones(this.usuarioSesion.username).subscribe({
       next: (res: any) => {
         // ARREGLO DEL BUG: Eliminamos datos duplicados del backend
         const unicas = res.filter((v:any, i:number, a:any) => a.findIndex((t:any) => t.idPeticion === v.idPeticion) === i);
         this.misPeticiones = unicas;
         this.notificacionesNuevas = this.misPeticiones.filter((p: any) => p.estatus === 'RESUELTA' && !p.leido).length;
         this.cdr.detectChanges();
-      }
+      },
+      error: () => {}
     });
   }
 
@@ -239,7 +288,9 @@ export class DashboardComponent implements OnInit {
 
   cerrarBandeja() { this.mostrarBandeja = false; this.cdr.detectChanges(); }
 
- abrirModalPeticion(desdeLogin: boolean) {
+  private widgetSoporte: number | null = null;
+
+  abrirModalPeticion(desdeLogin: boolean) {
     this.peticionDesdeLogin = desdeLogin;
     this.nuevaPeticion.username = this.usuarioSesion?.username || '';
     this.mostrarModalPeticion = true;
@@ -252,14 +303,16 @@ export class DashboardComponent implements OnInit {
         // Verificamos que el div exista y esté vacío para no dibujarlo doble
       // Verificamos que el div exista y esté vacío para no dibujarlo doble
         if (elemento && elemento.innerHTML === '') {
-          grecaptcha.render('recaptcha-soporte', {
-            'sitekey': environment.recaptchaSiteKey
+          this.widgetSoporte = grecaptcha.render(elemento, {
+            sitekey: environment.recaptchaSiteKey,
+            size: (elemento.closest('.modal-body')?.clientWidth ?? 0) < 355 ? 'compact' : 'normal'
           });
         }
       }
     }, 100);
   }
   cerrarModalPeticion() {
+    this.widgetSoporte = null;
     this.mostrarModalPeticion = false;
     this.nuevaPeticion = { username: '', tipo: 'SOPORTE TÉCNICO', descripcion: '' };
     this.cdr.detectChanges();
@@ -267,7 +320,8 @@ export class DashboardComponent implements OnInit {
 
  enviarPeticion() {
     // 1. Extraemos el token del widget de Google
-    const token = typeof grecaptcha !== 'undefined' ? grecaptcha.getResponse() : null;
+    const token = typeof grecaptcha !== 'undefined' && this.widgetSoporte !== null
+      ? grecaptcha.getResponse(this.widgetSoporte) : null;
     
     if (!token) {
       this.alertService.mostrarAlerta('Atención', 'Por favor, marque la casilla de seguridad reCAPTCHA.', 'warning');
@@ -282,14 +336,13 @@ export class DashboardComponent implements OnInit {
     // 2. Enviamos los 2 parámetros requeridos
     this.api.enviarPeticion(this.nuevaPeticion, token).subscribe({
       next: (res: any) => {
-        if (typeof grecaptcha !== 'undefined') { try { grecaptcha.reset(); } catch { /* El widget pudo desmontarse */ } }
         this.cerrarModalPeticion();
         this.alertService.mostrarAlerta('Éxito', res.mensaje || 'Su petición ha sido enviada.', 'success');
       },
       error: (err: any) => {
         const msj = err.error?.mensaje || 'No se pudo enviar la petición.';
         this.alertService.mostrarAlerta('Error', msj, 'error');
-        if (typeof grecaptcha !== 'undefined') grecaptcha.reset(); 
+        if (typeof grecaptcha !== 'undefined' && this.widgetSoporte !== null) grecaptcha.reset(this.widgetSoporte); 
       }
     });
   }

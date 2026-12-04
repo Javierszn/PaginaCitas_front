@@ -1,3 +1,6 @@
+import {PdfComponent,PeriodoComponent} from '../../periodo';
+import { coincide, enPeriodo, periodo, todasLasPaginas } from '../../filtros';
+import { HostListener } from '@angular/core';
 import { Component, inject, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -15,7 +18,7 @@ declare var grecaptcha: any;
 @Component({
   selector: 'app-super-admin',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [PdfComponent,PeriodoComponent, CommonModule, FormsModule, RouterModule],
   templateUrl: './super-admin.html',
   styleUrls: ['./super-admin.css']
 })
@@ -43,6 +46,11 @@ export class SuperAdminComponent implements OnInit, OnDestroy {
   siteKeyRecaptcha: string = environment.recaptchaSiteKey;
   mostrarModalPeticion: boolean = false;
   misPeticiones: any[] = [];
+  avisoDesde = ''; avisoHasta = ''; avisoTexto = '';
+  get avisosVisibles() {
+    return this.misPeticiones.filter(p => enPeriodo(p.fecha,this.avisoDesde,this.avisoHasta)
+      && coincide(this.avisoTexto,p.tipo,p.descripcion,p.respuesta,p.estatus));
+  }
   nuevaPeticion = { username: '', tipo: 'SOPORTE TÉCNICO', descripcion: '' };
   peticionDesdeLogin: boolean = false;
   mostrarMiCuenta = false;
@@ -69,7 +77,8 @@ export class SuperAdminComponent implements OnInit, OnDestroy {
   };
   listaIps: any[] = [];
   listaIpsBloqueadas: any[] = [];
-  private intervaloIps: ReturnType<typeof setInterval> | null = null;
+  private detalle?: import('rxjs').Subscription;
+  private agenda?: import('rxjs').Subscription;
 
   mostrarModalBloqueoIp = false;
   bloqueoForm = { ipOrigen: '', idSede: 0, motivo: 'Posible gestor externo / cibercafé acaparando citas' };
@@ -86,29 +95,178 @@ export class SuperAdminComponent implements OnInit, OnDestroy {
   private cdr = inject(ChangeDetectorRef);
   private alertService = inject(AlertService);
 
+  private personalEnCurso?: import('rxjs').Subscription;
+  private diasEnCurso?: import('rxjs').Subscription;
+  private consultaIps?: import('rxjs').Subscription;
+  ipDesde = ''; ipHasta = '';
+  personal = ''; sedePersonal = 0; rolPersonal = ''; estadoPersonal = '';
+  diaDesde = ''; diaHasta = ''; motivoFiltro = '';
+  get personalVisible() {
+    return this.usuariosSistema.filter(u => (!this.sedePersonal || Number(u.idSede) === Number(this.sedePersonal))
+      && (!this.rolPersonal || u.rol === this.rolPersonal)
+      && (!this.estadoPersonal || Boolean(u.activo) === (this.estadoPersonal === 'activo'))
+      && coincide(this.personal, u.nombreCompleto, u.username, u.rol));
+  }
+  get diasVisibles() {
+    return this.diasInhabilesAdmin.filter(d => enPeriodo(d.fecha, this.diaDesde, this.diaHasta) && coincide(this.motivoFiltro,d.motivo));
+  }
+  tipoFiltro = '';
+  hasta = '';
+  private listado?: import('rxjs').Subscription;
+  imagen=''; vista=''; avisos:any[]=[]; publicando=false; lista=false;
+  cargarAvisos(){
+    this.api.avisos().subscribe({next:items=>{this.avisos=items;this.cdr.detectChanges()},
+      error:()=>this.alertService.mostrarAlerta('Avisos','No se pudieron consultar los avisos.','error')});
+  }
+  archivo(e:Event){
+    const input=e.target as HTMLInputElement,file=input.files?.[0];input.value='';
+    if(!file)return;
+    if(!['image/png','image/jpeg'].includes(file.type)||file.size>3145728){
+      this.alertService.mostrarAlerta('Revisa la imagen','Selecciona un PNG o JPG de hasta 3 MB.','warning');return;
+    }
+    const lector=new FileReader();
+    lector.onerror=()=>this.alertService.mostrarAlerta('Imagen no disponible','No se pudo leer el archivo.','error');
+    lector.onload=()=>{this.imagen='';this.lista=false;this.vista=String(lector.result);this.cdr.detectChanges()};
+    lector.readAsDataURL(file);
+  }
+  publicar(id?:number){
+    const retirar=id!==undefined, imagen=this.vista;
+    if(this.publicando||(!retirar&&!this.lista))return;
+    this.alertService.mostrarConfirmacion(retirar?'¿Retirar este aviso?':'¿Publicar este aviso?',
+      retirar?'Solo este aviso dejará de mostrarse en el portal.':'La imagen aparecerá al inicio del carrusel junto con los avisos publicados.',()=>{
+      this.publicando=true;
+      this.api.publicar(retirar?'':imagen,retirar,id).subscribe({
+        next:()=>{
+          if(!retirar){this.imagen=this.vista='';this.lista=false}
+          this.publicando=false;this.cargarAvisos();
+          this.alertService.mostrarAlerta(retirar?'Aviso retirado':'Aviso publicado','El carrusel del portal se actualizó.','success');
+        },
+        error:()=>{this.publicando=false;this.cdr.detectChanges();this.alertService.mostrarAlerta('No se guardó el cambio','Revisa la imagen y vuelve a intentarlo.','error')}
+      });
+    });
+  }
+  pdfDias() {
+    const filas = this.diasVisibles
+      .map(dia => [String(dia.fecha).slice(0, 10), dia.motivo ?? ''])
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([fecha, motivo]) => [this.fechaParaReporte(fecha), motivo]);
+    if (!filas.length) {
+      this.alertService.mostrarAlerta('Sin resultados', 'No hay días inhábiles para los filtros seleccionados.', 'warning');
+      return;
+    }
+
+    const filtros = [`Desde ${this.fechaParaReporte(this.diaDesde) || 'el inicio'} hasta ${this.fechaParaReporte(this.diaHasta) || 'la última fecha'}`];
+    if (this.motivoFiltro.trim()) filtros.push(`Motivo: ${this.motivoFiltro.trim()}`);
+    this.generarReporteInstitucional('Días inhábiles', filtros, ['Fecha', 'Motivo'], filas, 'Dias_inhabiles');
+  }
+
+  private fechaParaReporte(fecha: string) {
+    return fecha ? fecha.split('-').reverse().join('/') : '';
+  }
+
+  private generarReporteInstitucional(titulo: string, filtros: string[], encabezados: string[],
+    filas: (string | number)[][], archivo: string) {
+    const documento = new jsPDF();
+    const imagen = new Image();
+    const generarTabla = (inicioY: number) => {
+      documento.setFontSize(13);
+      documento.setTextColor(5, 90, 28);
+      documento.setFont('helvetica', 'bold');
+      documento.text(titulo, 14, inicioY);
+      documento.setFontSize(9);
+      documento.setFont('helvetica', 'normal');
+      documento.setTextColor(80, 80, 80);
+      const fecha = new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' });
+      documento.text(`Generado el: ${fecha} por ${this.usuarioSesion?.username || 'Sistema'}`, 14, inicioY + 6);
+      const sede = documento.splitTextToSize(`Sede operativa del usuario: ${this.usuarioSesion?.sede || 'Global'}`, 180);
+      documento.text(sede, 14, inicioY + 11);
+      const posicionY = inicioY + 11 + sede.length * 5;
+      const lineasFiltro = documento.splitTextToSize(`Filtros aplicados: ${filtros.join(' · ')}`, 180);
+      documento.setFont('helvetica', 'bold');
+      documento.text(lineasFiltro, 14, posicionY);
+
+      autoTable(documento, {
+        head: [encabezados],
+        body: filas,
+        startY: posicionY + lineasFiltro.length * 4 + 4,
+        theme: 'grid',
+        headStyles: { fillColor: [5, 90, 28], textColor: 255 },
+        styles: { fontSize: 8, cellPadding: 2 }
+      });
+      documento.save(`${archivo}_${Date.now()}.pdf`);
+    };
+    imagen.onload = () => {
+      documento.addImage(imagen, 'PNG', 15, 10, 180, 25);
+      generarTabla(45);
+    };
+    imagen.onerror = () => {
+      documento.setFontSize(16);
+      documento.setTextColor(5, 90, 28);
+      documento.text('Registro Civil del Estado de San Luis Potosí', 14, 15);
+      generarTabla(25);
+    };
+    imagen.src = 'images/Sin_titulo.png';
+  }
+
   ngOnInit() {
+    this.cargarAvisos();
     const sessionUser = sessionStorage.getItem('usuarioRC');
     if (sessionUser) {
       this.usuarioSesion = JSON.parse(sessionUser);
       if (this.usuarioSesion.rol !== 'Super Administrador' && this.usuarioSesion.rol !== 'Dirección') { this.router.navigate(['/admin/dashboard']); return; }
       this.cargarSedes();
+      this.refrescarNotificaciones();
+      this.intervaloPeticiones = setInterval(() => {
+        if (document.hidden) return;
+        this.refrescarNotificaciones();
+        if (!this.hayPendientes && this.agenda?.closed) this.cargarTramitesAdmin(true);
+        if (this.mostrarModalHistorialIp && this.historialIpActual && this.detalle?.closed)
+          this.verHistorialIp(this.historialIpActual.ipOrigen,true);
+        if (this.diasEnCurso?.closed) this.cargarReglasCalendario();
+        if (this.usuarioSesion.rol === 'Super Administrador') {
+          if (this.personalEnCurso?.closed) this.cargarUsuariosAdmin();
+          if (this.listado?.closed) this.cargarAccesosAdmin(this.paginaActualAccesos, true);
+          if (this.consultaIps?.closed) this.cargarPanelIps(false);
+        }
+      }, 5000);
       if (this.usuarioSesion.rol === 'Dirección') {
         this.cargarReglasCalendario();
-        this.cargarMisPeticiones();
         return;
       }
       this.cargarUsuariosAdmin(); this.cargarRoles(); this.cargarAccesosAdmin(1); this.cargarReglasCalendario();
       this.cargarPanelIps(true);
-      this.intervaloIps = setInterval(() => this.cargarPanelIps(false), 30000);
-      this.api.getPeticionesAdmin().subscribe({ next: (res: any) => { const unicas = res.filter((v:any, i:number, a:any) => a.findIndex((t:any) => t.idPeticion === v.idPeticion) === i); this.notificacionesNuevas = unicas.filter((p: any) => p.estatus === 'PENDIENTE' && !p.leido).length; this.cdr.detectChanges(); } });
+      
+
     } else { this.router.navigate(['/login$&6']); }
   }
 
-  ngOnDestroy() {
-    if (this.intervaloIps) {
-      clearInterval(this.intervaloIps);
-      this.intervaloIps = null;
+  private intervaloPeticiones?: ReturnType<typeof setInterval>;
+  private consultaPeticiones?: import('rxjs').Subscription;
+
+  private refrescarNotificaciones() {
+    if (this.consultaPeticiones && !this.consultaPeticiones.closed) return;
+    if (this.usuarioSesion?.rol === 'Dirección') {
+      this.cargarMisPeticiones(true);
+      return;
     }
+    this.consultaPeticiones = this.api.contarPeticionesPendientes().subscribe({
+      next: cantidad => {
+        this.notificacionesNuevas = cantidad;
+        this.cdr.markForCheck();
+      },
+      error: () => {}
+    });
+  }
+
+  abrirSoporte() {
+    this.api.marcarLeidasAdmin().subscribe({error: () => {}});
+    this.router.navigate(['/admin/soporte']);
+  }
+
+  ngOnDestroy() {
+    this.listado?.unsubscribe(); this.consultaIps?.unsubscribe(); clearInterval(this.intervaloPeticiones);
+    this.consultaPeticiones?.unsubscribe();
+    this.detalle?.unsubscribe(); this.agenda?.unsubscribe(); this.personalEnCurso?.unsubscribe(); this.diasEnCurso?.unsubscribe();
   }
 
   extraerError(err: any, msg: string): string {
@@ -145,7 +303,7 @@ export class SuperAdminComponent implements OnInit, OnDestroy {
 
   limpiarRastrosDeSesion() { sessionStorage.removeItem('usuarioRC'); sessionStorage.removeItem('pasoRC'); this.router.navigate(['/login$&6']); }
   cargarSedes() { this.api.getSedes().subscribe({ next: (datos: any) => { this.sedes = ordenarSedesParaMostrar(datos); if (!this.sedeConfiguracion && this.sedes.length) this.sedeConfiguracion = Number(this.sedes[0].idSede); this.cargarTramitesAdmin(); this.cdr.detectChanges(); } }); }
-  cargarUsuariosAdmin() { this.api.getUsuarios().subscribe({ next: (res: any) => { this.usuariosSistema = res; this.cdr.detectChanges(); } }); }
+  cargarUsuariosAdmin() { this.personalEnCurso?.unsubscribe(); this.personalEnCurso = this.api.getUsuarios().subscribe({ next: (res: any) => { this.usuariosSistema = res; this.cdr.detectChanges(); } }); }
   cargarRoles() { this.api.getRoles().subscribe({ next: (res: any) => { this.rolesDisponibles = res; const ventanilla = res.find((rol: any) => rol.nombreRol === 'Ventanilla'); if (ventanilla) this.nuevoUsuario.idRol = ventanilla.idRol; this.cdr.detectChanges(); } }); }
   rolPredeterminado(): number { return Number(this.rolesDisponibles.find((rol: any) => rol.nombreRol === 'Ventanilla')?.idRol ?? this.rolesDisponibles[0]?.idRol ?? 2); }
 
@@ -160,12 +318,132 @@ export class SuperAdminComponent implements OnInit, OnDestroy {
 
   toggleEstadoUsuario(id: number) { this.api.toggleEstadoUsuario(id).subscribe({ next: () => this.cargarUsuariosAdmin(), error: (err: any) => this.alertService.mostrarAlerta('Error', this.extraerError(err, 'No se pudo cambiar el estado.'), 'error') }); }
   cambiarPasswordUsuario(id: number) { this.alertService.mostrarInput('Restablecer Contraseña', 'Contraseña temporal:', (pwd?: string) => { if(!pwd) return; if (!/^(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{6,}$/.test(pwd)) { this.alertService.mostrarAlerta('Contraseña inválida', 'Usa al menos 6 caracteres, una mayúscula, un número y un carácter especial.', 'warning'); return; } this.api.cambiarPasswordUsuario(id, { password: pwd }).subscribe({ next: (res: any) => this.alertService.mostrarAlerta('Actualizado', res.mensaje, 'success'), error: (err: any) => this.alertService.mostrarAlerta('Error', this.extraerError(err, 'No se pudo actualizar.'), 'error') }); }, 'password'); }
+  private rolesEnCambio = new Set<number>();
+
+  rolEnCambio(id: number): boolean {
+    return this.rolesEnCambio.has(id);
+  }
+
+  cambiarRolUsuario(usuario: { idUsuario: number; idRol: number; username: string }, idRol: number, selector: HTMLSelectElement) {
+    selector.value = String(usuario.idRol);
+    const rol = this.rolesDisponibles.find(r => r.idRol === idRol);
+    if (!rol || usuario.idRol === idRol || this.rolEnCambio(usuario.idUsuario)) return;
+
+    this.alertService.mostrarConfirmacion(
+      'Cambiar rol',
+      `Asignar el rol ${rol.nombreRol} a ${usuario.username} cerrará su sesión actual.`,
+      () => {
+        this.rolesEnCambio.add(usuario.idUsuario);
+        this.api.cambiarRolUsuario(usuario.idUsuario, idRol).subscribe({
+          next: ({ mensaje }) => {
+            this.rolesEnCambio.delete(usuario.idUsuario);
+            if (this.usuarioSesion?.idUsuario === usuario.idUsuario) {
+              this.limpiarRastrosDeSesion();
+            } else {
+              this.cargarUsuariosAdmin();
+            }
+            this.alertService.mostrarAlerta('Rol actualizado', mensaje, 'success');
+          },
+          error: (error: unknown) => {
+            this.rolesEnCambio.delete(usuario.idUsuario);
+            this.alertService.mostrarAlerta('No se pudo cambiar el rol', this.extraerError(error, 'Inténtalo de nuevo.'), 'error');
+          }
+        });
+      }
+    );
+  }
+
   cambiarSedeUsuario(usr: any) { const idSedeNueva = Number(usr.idSede); this.api.cambiarSedeUsuario(usr.idUsuario, { idSede: idSedeNueva }).subscribe({ next: (res: any) => { this.alertService.mostrarAlerta('Actualizado', res.mensaje, 'success'); if (this.usuarioSesion && this.usuarioSesion.idUsuario === usr.idUsuario) { this.usuarioSesion.idSede = idSedeNueva; const sedeEncontrada = this.sedes.find(s => s.idSede === idSedeNueva); if (sedeEncontrada) { this.usuarioSesion.sede = sedeEncontrada.nombre; } sessionStorage.setItem('usuarioRC', JSON.stringify(this.usuarioSesion)); } }, error: (err: any) => { this.cargarUsuariosAdmin(); this.alertService.mostrarAlerta('Error', this.extraerError(err, 'No se pudo actualizar.'), 'error'); } }); }
 
-  cargarTramitesAdmin() { if (!this.sedeConfiguracion) return; this.api.getTramitesAdmin(this.sedeConfiguracion).subscribe({ next: (res: any) => { this.categoriasAdmin = res.map((cat: any) => { const primerServicio = cat.tramites?.[0] || {}; return { idCategoria: cat.idCategoria, nombreCategoria: cat.nombreCategoria, costo: primerServicio.costo ?? 0, duracionMinutos: primerServicio.duracionMinutos ?? 30, limiteDiarioSede: primerServicio.limiteDiarioSede ?? 50, activo: cat.tramites?.some((t: any) => t.activo === true) ?? false, fechaInicio: primerServicio.fechaInicioPermitida ? primerServicio.fechaInicioPermitida.split('T')[0] : '', fechaFin: primerServicio.fechaFinPermitida ? primerServicio.fechaFinPermitida.split('T')[0] : '' }; }); this.cdr.detectChanges(); }, error: (err: any) => this.alertService.mostrarAlerta('Error', this.extraerError(err, 'No se pudo cargar la configuración de la sede.'), 'error') }); }
-  actualizarCategoria(cat: any) { const payload = { duracionMinutos: Number(cat.duracionMinutos), costo: Number(cat.costo), activo: cat.activo, limiteDiario: Number(cat.limiteDiarioSede), fechaInicio: cat.fechaInicio || null, fechaFin: cat.fechaFin || null }; this.api.actualizarCategoria(cat.idCategoria, this.sedeConfiguracion, payload).subscribe({ next: (res: any) => { this.alertService.mostrarAlerta('Guardado', res.mensaje, 'success'); this.cargarTramitesAdmin(); }, error: (err: any) => this.alertService.mostrarAlerta('Error', this.extraerError(err, 'No se pudo guardar la configuración.'), 'error') }); }
+  private cargaAgenda = 0;
 
-  cargarReglasCalendario() { this.api.getReglasCalendario().subscribe({ next: (res: any) => { this.diasInhabilesAdmin = res.diasInhabiles || []; this.cdr.detectChanges(); } }); }
+  cargarTramitesAdmin(silencioso = false) {
+    const carga = ++this.cargaAgenda;
+    if (!silencioso) this.categoriasAdmin = [];
+    if (!this.sedeConfiguracion) return;
+    this.agenda?.unsubscribe();
+    this.agenda = this.api.getTramitesAdmin(this.sedeConfiguracion).subscribe({
+      next: (datos: any) => {
+        if (carga !== this.cargaAgenda || (silencioso && this.hayPendientes)) return;
+        this.categoriasAdmin = datos.filter((c:any) => c.tramites?.length).map((c:any) => {
+          const t = c.tramites[0];
+          const fila = {
+            idCategoria: c.idCategoria, nombreCategoria: c.nombreCategoria,
+            costo: t.costo, duracionMinutos: t.duracionMinutos, limiteDiarioSede: t.limiteDiarioSede,
+            activo: c.tramites.some((x:any) => x.activo),
+            fechaInicio: t.fechaInicioPermitida?.slice(0,10) || '', fechaFin: t.fechaFinPermitida?.slice(0,10) || '',
+            horaInicio: t.horaApertura?.slice(0,5) || '', horaFin: t.horaCierre?.slice(0,5) || ''
+          };
+          return {...fila, original: JSON.stringify(this.datosAgenda(fila))};
+        });
+        this.cdr.detectChanges();
+      },
+      error: () => !silencioso && this.alertService.mostrarAlerta('Error','No se pudo cargar la agenda de la sede.', 'error')
+    });
+  }
+
+  private datosAgenda(c:any) {
+    return {
+      duracionMinutos: Number(c.duracionMinutos), costo: c.costo, activo: c.activo,
+      limiteDiario: c.limiteDiarioSede, fechaInicio: c.fechaInicio || null, fechaFin: c.fechaFin || null,
+      horaApertura: c.horaInicio ? c.horaInicio + ':00' : null,
+      horaCierre: c.horaFin ? c.horaFin + ':00' : null
+    };
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  avisarSalida(event: BeforeUnloadEvent) {
+    if (this.hayPendientes) { event.preventDefault(); event.returnValue = true; }
+  }
+
+  capacidad(c:any) {
+    if (!c.horaInicio || !c.horaFin || !Number(c.duracionMinutos)) return null;
+    const minutos = (hora:string) => Number(hora.slice(0,2))*60 + Number(hora.slice(3));
+    const disponibles = Math.floor((minutos(c.horaFin)-minutos(c.horaInicio))/Number(c.duracionMinutos));
+    return Math.max(0, Math.min(disponibles, Number(c.limiteDiarioSede)));
+  }
+
+  descartar(c:any) {
+    const d = JSON.parse(c.original);
+    Object.assign(c, { costo:d.costo, activo:d.activo, duracionMinutos:d.duracionMinutos,
+      limiteDiarioSede:d.limiteDiario, fechaInicio:d.fechaInicio || '', fechaFin:d.fechaFin || '',
+      horaInicio:d.horaApertura?.slice(0,5) || '', horaFin:d.horaCierre?.slice(0,5) || '' });
+  }
+
+  pendiente(c:any) { return c.original !== JSON.stringify(this.datosAgenda(c)); }
+  get hayPendientes() { return this.categoriasAdmin.some(c => this.pendiente(c)); }
+
+  actualizarCategoria(c:any) {
+    const datos = this.datosAgenda(c);
+    if (c.guardando || !this.pendiente(c)) return;
+    if (!Number.isInteger(datos.limiteDiario) || datos.limiteDiario < 0 || datos.costo == null || datos.costo < 0 ||
+        (!!c.horaInicio !== !!c.horaFin) || (c.horaInicio && c.horaInicio >= c.horaFin) ||
+        (c.fechaInicio && c.fechaFin && c.fechaInicio > c.fechaFin)) {
+      this.alertService.mostrarAlerta('Revise la configuración','Verifique fechas, horas, precio y límite diario entero desde cero.', 'warning');
+      return;
+    }
+    c.guardando = true;
+    this.api.actualizarCategoria(c.idCategoria, this.sedeConfiguracion, datos).subscribe({
+      next: (res:any) => {
+        if (!res?.horarioAplicado) {
+          c.guardando = false;
+          this.alertService.mostrarAlerta('Actualice la API', 'La API no confirmó el horario. Reinicie la versión actual y vuelva a guardar.', 'warning');
+          this.cdr.detectChanges();
+          return;
+        }
+        c.original = JSON.stringify(datos);
+        c.guardando = false;
+        this.cdr.detectChanges();
+      },
+      error: (err:any) => {
+        c.guardando = false;
+        this.alertService.mostrarAlerta('Error',this.extraerError(err,'No se pudo guardar la configuración.'),'error');
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  cargarReglasCalendario() { this.diasEnCurso?.unsubscribe(); this.diasEnCurso = this.api.getReglasCalendario().subscribe({ next: (res: any) => { this.diasInhabilesAdmin = res.diasInhabiles || []; this.cdr.detectChanges(); } }); }
   agregarDiaInhabil() {
     if (!this.nuevoDiaInhabil.fecha || !this.nuevoDiaInhabil.motivo) {
       this.alertService.mostrarAlerta('Atención', 'Complete la fecha y el motivo.', 'warning');
@@ -188,12 +466,14 @@ export class SuperAdminComponent implements OnInit, OnDestroy {
   }
   eliminarDiaInhabil(id: number) { this.api.eliminarDiaInhabil(id).subscribe({ next: (res: any) => { this.alertService.mostrarAlerta('Éxito', res.mensaje, 'success'); this.cargarReglasCalendario(); }, error: (err: any) => this.alertService.mostrarAlerta('Error', this.extraerError(err, 'No se pudo eliminar el día.'), 'error') }); }
 
-  cargarAccesosAdmin(paginaSolicitada: number = 1) {
-    this.cargandoAccesos = true;
+  cargarAccesosAdmin(paginaSolicitada: number = 1, silencioso = false) {
+    this.cargandoAccesos = !silencioso;
     let urlParams = `?pagina=${paginaSolicitada}&page=${paginaSolicitada}&pageNumber=${paginaSolicitada}&registrosPorPagina=10&pageSize=10`;
     if (this.filtroSedeAccesos > 0) urlParams += `&idSede=${this.filtroSedeAccesos}`;
-    if (this.textoBusquedaAccesos) urlParams += `&busqueda=${encodeURIComponent(this.textoBusquedaAccesos)}`; else if (this.fechaAccesos) urlParams += `&fecha=${this.fechaAccesos}`;
-    this.api.getAccesos(urlParams).subscribe({
+    if (this.textoBusquedaAccesos) urlParams += `&busqueda=${encodeURIComponent(this.textoBusquedaAccesos)}`;  
+    urlParams += periodo(this.fechaAccesos, this.hasta) + '&estado=' + this.tipoFiltro;
+    this.listado?.unsubscribe();
+    this.listado = this.api.getAccesos(urlParams).subscribe({
       next: (res: any) => {
         this.registroAccesos = res.datos || res.data || res || [];
         this.paginaActualAccesos = Number(res.paginaActual || paginaSolicitada);
@@ -218,94 +498,51 @@ export class SuperAdminComponent implements OnInit, OnDestroy {
       });
   }
 
-  descargarPDFAccesos() {
-    let urlParams = '?page=1&pageSize=10000';
+  descargarPDFAccesos([a,b]:string[]) {
+    let urlParams = '?page=1&pageSize=250';
     if (this.filtroSedeAccesos > 0) urlParams += `&idSede=${this.filtroSedeAccesos}`;
     if (this.textoBusquedaAccesos.trim()) urlParams += `&busqueda=${encodeURIComponent(this.textoBusquedaAccesos.trim())}`;
-    else if (this.fechaAccesos) urlParams += `&fecha=${encodeURIComponent(this.fechaAccesos)}`;
-
-    this.api.getAccesos(urlParams).subscribe({
-      next: (res: any) => {
-        const accesos = res.datos || res.data || [];
+    urlParams += periodo(a, b) + '&estado=' + this.tipoFiltro;
+    todasLasPaginas(p => this.api.getAccesos(urlParams.replace('?page=1', '?page=' + p))).subscribe({
+      next: accesos => {
         if (accesos.length === 0) {
           this.alertService.mostrarAlerta('Aviso', 'No hay registros para exportar.', 'warning');
           return;
         }
 
-        const documento = new jsPDF();
-        const imagen = new Image();
-        imagen.src = 'images/Sin_titulo.png';
-
-        const generarTabla = (inicioY: number) => {
-          documento.setFontSize(13);
-          documento.setTextColor(5, 90, 28);
-          documento.setFont('helvetica', 'bold');
-          documento.text('Registro Histórico de Accesos', 14, inicioY);
-          documento.setFontSize(9);
-          documento.setFont('helvetica', 'normal');
-          documento.setTextColor(80, 80, 80);
-          let posicionY = inicioY + 6;
-          documento.text(`Generado el: ${new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' })} por ${this.usuarioSesion?.username || 'Super Admin'}`, 14, posicionY);
-          posicionY += 5;
-          documento.text(`Sede operativa del usuario: ${this.usuarioSesion?.sede || 'Global'}`, 14, posicionY);
-          posicionY += 5;
-          const sedeFiltro = this.filtroSedeAccesos > 0
-            ? (this.sedes.find(s => Number(s.idSede) === Number(this.filtroSedeAccesos))?.nombre || `Sede ${this.filtroSedeAccesos}`)
-            : 'Todas las sedes';
-          const filtros = [`Sede: ${sedeFiltro}`];
-          if (this.textoBusquedaAccesos.trim()) filtros.push(`Búsqueda: ${this.textoBusquedaAccesos.trim()}`);
-          else if (this.fechaAccesos) filtros.push(`Fecha: ${this.fechaAccesos}`);
-          const lineasFiltro = documento.splitTextToSize(`Filtros aplicados: ${filtros.join(' · ')}`, 180);
-          documento.setFont('helvetica', 'bold');
-          documento.text(lineasFiltro, 14, posicionY);
-          posicionY += lineasFiltro.length * 4 + 4;
-
-          const filas = accesos.map((acceso: any) => {
-            const inicio = acceso.fechaLogin
-              ? new Date(acceso.fechaLogin).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'short', timeStyle: 'short' })
-              : '—';
-            const cierre = acceso.fechaLogout
-              ? new Date(acceso.fechaLogout).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'short', timeStyle: 'short' })
-              : 'En línea';
-            return [acceso.idAcceso, acceso.username, inicio, cierre];
-          });
-
-          autoTable(documento, {
-            head: [['ID sesión', 'Usuario', 'Inicio', 'Cierre']],
-            body: filas,
-            startY: posicionY,
-            theme: 'grid',
-            headStyles: { fillColor: [5, 90, 28], textColor: 255 },
-            styles: { fontSize: 8, cellPadding: 2 }
-          });
-          documento.save(`Reporte_Accesos_${Date.now()}.pdf`);
-        };
-
-        imagen.onload = () => {
-          documento.addImage(imagen, 'PNG', 15, 10, 180, 25);
-          generarTabla(45);
-        };
-        imagen.onerror = () => {
-          documento.setFontSize(16);
-          documento.setTextColor(5, 90, 28);
-          documento.text('Registro Civil del Estado de San Luis Potosí', 14, 15);
-          generarTabla(25);
-        };
+        const sedeFiltro = this.filtroSedeAccesos > 0
+          ? (this.sedes.find(s => Number(s.idSede) === Number(this.filtroSedeAccesos))?.nombre || `Sede ${this.filtroSedeAccesos}`)
+          : 'Todas las sedes';
+        const filtros = [`Sede: ${sedeFiltro}`];
+        if (this.textoBusquedaAccesos.trim()) filtros.push(`Búsqueda: ${this.textoBusquedaAccesos.trim()}`);
+        if (this.tipoFiltro) filtros.push(`Sesión: ${this.tipoFiltro}`);
+        filtros.push(`Desde ${this.fechaParaReporte(a) || 'el inicio'} hasta ${this.fechaParaReporte(b) || 'la última fecha'}`);
+        const filas = accesos.map((acceso: any) => {
+          const formato: Intl.DateTimeFormatOptions = { timeZone: 'America/Mexico_City', dateStyle: 'short', timeStyle: 'short' };
+          return [
+            acceso.idAcceso,
+            acceso.username,
+            acceso.fechaLogin ? new Date(acceso.fechaLogin).toLocaleString('es-MX', formato) : '—',
+            acceso.fechaLogout ? new Date(acceso.fechaLogout).toLocaleString('es-MX', formato) : 'En línea'
+          ];
+        });
+        this.generarReporteInstitucional('Registro Histórico de Accesos', filtros, ['ID sesión', 'Usuario', 'Inicio', 'Cierre'], filas, 'Reporte_Accesos');
       },
       error: (err: any) => this.alertService.mostrarAlerta('Error', this.extraerError(err, 'No se pudieron obtener los datos para el PDF.'), 'error')
     });
   }
 
-  cargarMisPeticiones() {
+  cargarMisPeticiones(silencioso = false) {
     if (!this.usuarioSesion?.username) return;
-    this.api.getMisPeticiones(this.usuarioSesion.username).subscribe({
+    this.consultaPeticiones?.unsubscribe();
+    this.consultaPeticiones = this.api.getMisPeticiones(this.usuarioSesion.username).subscribe({
       next: (res: any) => {
         const unicas = (res || []).filter((v: any, i: number, a: any[]) => a.findIndex((t: any) => t.idPeticion === v.idPeticion) === i);
         this.misPeticiones = unicas;
         this.notificacionesNuevas = unicas.filter((p: any) => p.estatus === 'RESUELTA' && !p.leido).length;
         this.cdr.detectChanges();
       },
-      error: () => this.alertService.mostrarAlerta('Error', 'No se pudieron cargar tus notificaciones.', 'error')
+      error: () => { if (!silencioso) this.alertService.mostrarAlerta('Error', 'No se pudieron cargar tus notificaciones.', 'error'); }
     });
   }
 
@@ -322,29 +559,40 @@ export class SuperAdminComponent implements OnInit, OnDestroy {
     }
   }
 
+  private widgetSoporte: number | null = null;
+
   abrirModalPeticion(desdeLogin: boolean) {
     this.peticionDesdeLogin = desdeLogin; this.nuevaPeticion.username = this.usuarioSesion?.username || ''; this.mostrarModalPeticion = true;
-    setTimeout(() => { if (typeof grecaptcha !== 'undefined') { const elemento = document.getElementById('recaptcha-soporte'); if (elemento && elemento.innerHTML === '') { grecaptcha.render('recaptcha-soporte', { 'sitekey': environment.recaptchaSiteKey }); } } }, 100);
+    setTimeout(() => {
+      const elemento = document.getElementById('recaptcha-soporte');
+      if (typeof grecaptcha !== 'undefined' && elemento && !elemento.hasChildNodes()) {
+        this.widgetSoporte = grecaptcha.render(elemento, {
+          sitekey: environment.recaptchaSiteKey,
+          size: (elemento.closest('.modal-body')?.clientWidth ?? 0) < 355 ? 'compact' : 'normal'
+        });
+      }
+    }, 100);
   }
 
   cerrarModalPeticion() {
+    this.widgetSoporte = null;
     this.mostrarModalPeticion = false;
     this.nuevaPeticion = { username: '', tipo: 'SOPORTE TÉCNICO', descripcion: '' };
     this.cdr.detectChanges();
   }
 
   enviarPeticion() {
-    const token = typeof grecaptcha !== 'undefined' ? grecaptcha.getResponse() : null;
+    const token = typeof grecaptcha !== 'undefined' && this.widgetSoporte !== null
+      ? grecaptcha.getResponse(this.widgetSoporte) : null;
     if (!token) { this.alertService.mostrarAlerta('Atención', 'Marque la casilla reCAPTCHA.', 'warning'); return; }
     if (!this.nuevaPeticion.username || !this.nuevaPeticion.descripcion) { this.alertService.mostrarAlerta('Atención', 'Llene todos los campos.', 'warning'); return; }
 
     this.api.enviarPeticion(this.nuevaPeticion, token).subscribe({
       next: (res: any) => {
-        if (typeof grecaptcha !== 'undefined') { try { grecaptcha.reset(); } catch { /* El widget pudo desmontarse */ } }
         this.cerrarModalPeticion();
         this.alertService.mostrarAlerta('Éxito', res.mensaje || 'Su petición ha sido enviada.', 'success');
       },
-      error: (err: any) => { this.alertService.mostrarAlerta('Error', err.error?.mensaje || 'No se pudo enviar.', 'error'); if (typeof grecaptcha !== 'undefined') grecaptcha.reset(); }
+      error: (err: any) => { this.alertService.mostrarAlerta('Error', err.error?.mensaje || 'No se pudo enviar.', 'error'); if (typeof grecaptcha !== 'undefined' && this.widgetSoporte !== null) grecaptcha.reset(this.widgetSoporte); }
     });
   }
 
@@ -352,7 +600,9 @@ export class SuperAdminComponent implements OnInit, OnDestroy {
   cargarPanelIps(mostrarSpinner: boolean = true) {
     if (this.usuarioSesion?.rol !== 'Super Administrador') return;
     if (mostrarSpinner) this.cargandoIps = true;
-    this.api.getPanelIps({
+    this.consultaIps?.unsubscribe();
+    this.consultaIps = this.api.getPanelIps({
+      desde: this.ipDesde, hasta: this.ipHasta,
       idSede: Number(this.filtroSedeIps || 0),
       busquedaIp: this.busquedaIp,
       vista: this.vistaIps,
@@ -393,20 +643,24 @@ export class SuperAdminComponent implements OnInit, OnDestroy {
     }
   }
 
-  verHistorialIp(ip: string) {
+  verHistorialIp(ip: string, silencioso = false) {
     const ipLimpia = (ip || '').trim();
     if (!ipLimpia) return;
     this.mostrarModalHistorialIp = true;
-    this.cargandoHistorialIp = true;
-    this.historialIpActual = null;
-    this.idSedeBloqueoHistorial = Number(this.filtroSedeIps || 0);
-    this.api.getHistorialIp(ipLimpia, Number(this.filtroSedeIps || 0)).subscribe({
+    if (!silencioso) {
+      this.cargandoHistorialIp = true;
+      this.historialIpActual = null;
+      this.idSedeBloqueoHistorial = Number(this.filtroSedeIps || 0);
+    }
+    this.detalle?.unsubscribe();
+    this.detalle = this.api.getHistorialIp(ipLimpia, Number(this.filtroSedeIps || 0), this.ipDesde, this.ipHasta).subscribe({
       next: (res: any) => {
         this.historialIpActual = res;
         this.cargandoHistorialIp = false;
         this.cdr.detectChanges();
       },
       error: (err: any) => {
+        if (silencioso) return;
         this.cargandoHistorialIp = false;
         this.mostrarModalHistorialIp = false;
         this.alertService.mostrarAlerta('Atención', this.extraerError(err, 'No se pudo consultar el historial de esa IP.'), 'warning');
@@ -416,6 +670,7 @@ export class SuperAdminComponent implements OnInit, OnDestroy {
   }
 
   cerrarModalHistorialIp() {
+    this.detalle?.unsubscribe();
     this.mostrarModalHistorialIp = false;
     this.historialIpActual = null;
   }
@@ -528,12 +783,13 @@ export class SuperAdminComponent implements OnInit, OnDestroy {
       let y = inicioY + 6;
       documento.text(`Generado el: ${new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' })} por ${this.usuarioSesion?.username || 'Super Admin'}`, 14, y);
       y += 5;
-      const filtros = [`Sede: ${sedeFiltro}`, `Vista: ${this.vistaIps.toUpperCase()}`];
+      const filtros = ['Periodo: ' + (this.ipDesde || 'inicio') + ' a ' + (this.ipHasta || 'sin fin'), `Sede: ${sedeFiltro}`, `Vista: ${this.vistaIps.toUpperCase()}`];
       if (!esBloqueadas) filtros.push(`Umbral sospecha: ${this.umbralSospechaIps}+ citas activas`);
       if (this.busquedaIp.trim()) filtros.push(`IP buscada: ${this.busquedaIp.trim()}`);
       documento.setFont('helvetica', 'bold');
-      documento.text(`Filtros aplicados: ${filtros.join(' · ')}`, 14, y);
-      y += 6;
+      const lineas = documento.splitTextToSize(`Filtros aplicados: ${filtros.join(' · ')}`, documento.internal.pageSize.getWidth()-28);
+      documento.text(lineas, 14, y);
+      y += 5*lineas.length;
 
       if (esBloqueadas) {
         const filas = this.listaIpsBloqueadas.map((b: any) => [
@@ -610,6 +866,8 @@ export class SuperAdminComponent implements OnInit, OnDestroy {
       documento.setTextColor(80, 80, 80);
       let y = inicioY + 6;
       documento.text(`Generado el: ${new Date().toLocaleString('es-MX', { timeZone: 'America/Mexico_City' })} por ${this.usuarioSesion?.username || 'Super Admin'} | Sede: ${sedeFiltro}`, 14, y);
+      y += 5;
+      documento.text('Periodo: ' + (this.ipDesde || 'sin inicio') + ' a ' + (this.ipHasta || 'sin fin'),14,y);
       y += 5;
       const r = data.resumen || {};
       documento.setFont('helvetica', 'bold');

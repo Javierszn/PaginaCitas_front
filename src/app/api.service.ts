@@ -17,9 +17,11 @@ export class ApiService {
   logout(idAcceso: number) { return this.http.post(`${this.apiUrl}/Auth/logout/${idAcceso}`, {}); }
 
   // === CONFIGURACIÓN Y CATÁLOGOS ===
-  getReglasCalendario() { return this.http.get(`${this.apiUrl}/Configuracion/ReglasCalendario`); }
+  getReglasCalendario(id?: number) { return this.http.get(`${this.apiUrl}/Configuracion/ReglasCalendario${id ? "?idTramite=" + id : ""}`); }
   agregarDiaInhabil(dia: any) { return this.http.post(`${this.apiUrl}/Configuracion/DiasInhabiles`, dia); }
   eliminarDiaInhabil(id: number) { return this.http.delete(`${this.apiUrl}/Configuracion/DiasInhabiles/${id}`); }
+  avisos(){return this.http.get<any[]>(this.apiUrl+"/Avisos/Activos");}
+  publicar(imagen:string, retirar:boolean,idAviso?:number){return this.http.post(this.apiUrl+'/Avisos',{imagen,retirar,idAviso});}
   getAvisoActivo() { return this.http.get(`${this.apiUrl}/Avisos/Activo`); }
   getSedes() { return this.http.get(`${this.apiUrl}/Sedes`); }
   getTramites(idSede?: number) {
@@ -30,7 +32,7 @@ export class ApiService {
   actualizarCategoria(id: number, idSede: number, payload: any) { return this.http.put(`${this.apiUrl}/Tramites/Categoria/${id}?idSede=${idSede}`, payload); }
 
   // === CITAS CIUDADANO ===
-  getHorarios(idSede: number, idTramite: number, fecha: string) { return this.http.get<string[]>(`${this.apiUrl}/Citas/Horarios?idSede=${idSede}&idTramite=${idTramite}&fecha=${fecha}`); }
+  getHorarios(idSede: number, idTramite: number, fecha: string, folio = "") { return this.http.get<string[]>(`${this.apiUrl}/Citas/Horarios?idSede=${idSede}&idTramite=${idTramite}&fecha=${fecha}&folioReagendar=${encodeURIComponent(folio)}`); }
   agendarCita(solicitud: any) { return this.http.post(`${this.apiUrl}/Citas`, solicitud); }
   buscarCita(folio: string, token: string) { return this.http.get(`${this.apiUrl}/Citas/${folio}?captchaToken=${token}`); }
   cancelarCita(folio: string) { return this.http.put(`${this.apiUrl}/Citas/${folio}/cancelar`, {}); }
@@ -54,24 +56,29 @@ export class ApiService {
   cambiarPasswordUsuario(id: number, payload: any) { return this.http.put(`${this.apiUrl}/Usuarios/${id}/password`, payload); }
   activarCuenta(id: number, payload: { password: string; correo: string; telefono: string }) { return this.http.put(`${this.apiUrl}/Usuarios/${id}/activar-cuenta`, payload); }
   actualizarPerfil(id: number, payload: { correo: string; telefono: string }) { return this.http.put(`${this.apiUrl}/Usuarios/${id}/perfil`, payload); }
+  cambiarRolUsuario(id: number, idRol: number) { return this.http.put<{ mensaje: string }>(`${this.apiUrl}/Usuarios/${id}/rol`, { idRol }); }
   cambiarSedeUsuario(id: number, payload: any) { return this.http.put(`${this.apiUrl}/Usuarios/${id}/sede`, payload); }
   getAccesos(urlParams: string) { return this.http.get(`${this.apiUrl}/Usuarios/Accesos${urlParams}`); }
   cerrarSesionRemota(id: number) { return this.http.put(`${this.apiUrl}/Usuarios/Accesos/${id}/cerrar`, {}); }
   verificarEstadoSesion(username: string) { return this.http.get(`${this.apiUrl}/Usuarios/EstadoSesion/${username}`); }
 
   // === MONITOREO Y BLOQUEO DE IPs (ANTI-COYOTES) ===
-  getPanelIps(paramsObj: { idSede: number; busquedaIp?: string; vista?: string; umbral?: number }) {
+  getPanelIps(paramsObj: { desde?: string; hasta?: string; idSede: number; busquedaIp?: string; vista?: string; umbral?: number }) {
     let params = new HttpParams()
       .set('idSede', paramsObj.idSede ?? 0)
       .set('vista', paramsObj.vista || 'sospechosas')
       .set('umbral', paramsObj.umbral ?? 2);
+    if (paramsObj.desde) params = params.set('desde', paramsObj.desde);
+    if (paramsObj.hasta) params = params.set('hasta', paramsObj.hasta);
     if (paramsObj.busquedaIp && paramsObj.busquedaIp.trim()) {
       params = params.set('busquedaIp', paramsObj.busquedaIp.trim());
     }
     return this.http.get(`${this.apiUrl}/Ips/Panel`, { params });
   }
-  getHistorialIp(ip: string, idSede: number = 0) {
-    const params = new HttpParams().set('ip', ip.trim()).set('idSede', idSede ?? 0);
+  getHistorialIp(ip: string, idSede: number = 0, desde = '', hasta = '') {
+    let params = new HttpParams().set('ip', ip.trim()).set('idSede', idSede ?? 0);
+    if (desde) params = params.set('desde', desde);
+    if (hasta) params = params.set('hasta', hasta);
     return this.http.get(`${this.apiUrl}/Ips/Historial`, { params });
   }
   bloquearIp(payload: { ipOrigen: string; idSede?: number | null; motivo: string }) {
@@ -83,6 +90,10 @@ export class ApiService {
 
   // === PETICIONES ===
   getMisPeticiones(username: string) { return this.http.get(`${this.apiUrl}/Peticiones/MisPeticiones/${username}`); }
+  contarPeticionesPendientes() {
+    return this.http.get<number>(`${this.apiUrl}/Peticiones/PendientesSinLeer`);
+  }
+
   getPeticionesAdmin(idSede?: number) {
     const params = idSede == null || idSede === 0 ? undefined : new HttpParams().set('idSede', idSede);
     return this.http.get(`${this.apiUrl}/Peticiones`, { params });

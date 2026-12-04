@@ -22,6 +22,10 @@ export const routes: Routes = [
 
   // === ZONA PRIVADA (EMPLEADOS - PROTEGIDA POR EL GUARDIA) ===
   { 
+    path: 'admin/agendar', canActivate: [authGuard], data: { roles: ['Informes-Agendador'] },
+    loadComponent: () => import('./pages/agendar/agendar').then(m => m.AgendarComponent)
+  },
+  {
     path: 'admin/dashboard', 
     canActivate: [authGuard], 
     loadComponent: () => import('./pages/dashboard/dashboard').then(m => m.DashboardComponent) 

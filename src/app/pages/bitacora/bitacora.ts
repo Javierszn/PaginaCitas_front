@@ -1,3 +1,5 @@
+import {PdfComponent,PeriodoComponent} from '../../periodo';
+import { coincide, enPeriodo, periodo, todasLasPaginas } from '../../filtros';
 import { Component, inject, OnInit, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -11,7 +13,7 @@ import autoTable from 'jspdf-autotable';
 @Component({
   selector: 'app-bitacora',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [PdfComponent,PeriodoComponent, CommonModule, FormsModule, RouterModule],
   templateUrl: './bitacora.html',
   styleUrls: ['./bitacora.css']
 })
@@ -33,6 +35,9 @@ export class BitacoraComponent implements OnInit {
   private alertService = inject(AlertService);
   private cdr = inject(ChangeDetectorRef);
 
+  tipoFiltro = '';
+  hasta = '';
+  private listado?: import('rxjs').Subscription;
   ngOnInit() {
     const sessionUser = sessionStorage.getItem('usuarioRC');
     if (sessionUser) {
@@ -50,19 +55,23 @@ export class BitacoraComponent implements OnInit {
 
   regresarADashboard() { this.router.navigate(['/admin/dashboard']); }
 
-  cargarBitacora(paginaSolicitada: number = 1) {
-    this.cargandoBitacora = true;
+  private reloj = setInterval(() => {
+    if (!document.hidden && this.listado?.closed && !(this.hasta && this.fechaBitacora > this.hasta)) this.cargarBitacora(this.paginaActual, true);
+  }, 5000);
+  ngOnDestroy() { clearInterval(this.reloj); this.listado?.unsubscribe(); }
+
+  cargarBitacora(paginaSolicitada: number = 1, silencioso = false) {
+    this.cargandoBitacora = !silencioso;
     
     // 1. Limpiamos los parámetros para no asustar al estricto backend de C#
     let urlParams = `?pagina=${paginaSolicitada}&registrosPorPagina=10`;
     if (this.usuarioSesion?.rol === 'Super Administrador' && this.filtroSedeBitacora > 0) urlParams += `&idSede=${this.filtroSedeBitacora}`;
     if (this.textoBusquedaBitacora && this.textoBusquedaBitacora.trim().length > 0) {
       urlParams += `&busqueda=${encodeURIComponent(this.textoBusquedaBitacora)}`;
-    } else if (this.fechaBitacora) {
-      urlParams += `&fecha=${this.fechaBitacora}`;
     }
-
-    this.api.getBitacora(urlParams).subscribe({
+    urlParams += periodo(this.fechaBitacora, this.hasta) + '&accion=' + this.tipoFiltro;
+    this.listado?.unsubscribe();
+    this.listado = this.api.getBitacora(urlParams).subscribe({
       next: (res: any) => {
         // 2. Lógica a prueba de balas: Si el backend manda un array directo o un objeto paginado
         if (Array.isArray(res)) {
@@ -82,7 +91,7 @@ export class BitacoraComponent implements OnInit {
       },
       error: (err) => {
         console.error("Error del backend en Bitácora:", err);
-        this.alertService.mostrarAlerta('Error', 'No se pudo cargar la bitácora.', 'error');
+        if (!silencioso) this.alertService.mostrarAlerta('Error', 'No se pudo cargar la bitácora.', 'error');
         this.cargandoBitacora = false;
         this.cdr.detectChanges();
       }
@@ -91,17 +100,17 @@ export class BitacoraComponent implements OnInit {
 
   limpiarBusqueda() {
     this.textoBusquedaBitacora = '';
-    this.fechaBitacora = '';
+    this.fechaBitacora = this.hasta = this.tipoFiltro = '';
     this.cargarBitacora(1);
   }
 
   cambiarPagina(pag: number) { this.cargarBitacora(pag); }
   deshacer(id: number) { this.deshacerCambio(id); }
 
-  deshacerCambio(idBitacora: number) {
+  deshacerCambio(idBitacora: number, cierre = false) {
     this.alertService.mostrarConfirmacion(
       'Deshacer Acción',
-      '¿Está seguro de que desea deshacer este cambio y restaurar el valor anterior?',
+      cierre ? '¿Habilitar esta fecha? Las citas canceladas conservan su estado y requieren seguimiento porque ya se avisó del cierre.' : '¿Está seguro de que desea deshacer este cambio y restaurar el valor anterior?',
       () => {
         this.api.deshacerBitacora(idBitacora).subscribe({
           next: (res: any) => {
@@ -117,13 +126,12 @@ export class BitacoraComponent implements OnInit {
     );
   }
 
-  descargarPDF() {
-    let queryParams = `?pagina=1&registrosPorPagina=10000`;
+  descargarPDF([a,b]:string[]) {
+    let queryParams = `?pagina=1&registrosPorPagina=250`;
     if (this.usuarioSesion?.rol === 'Super Administrador' && this.filtroSedeBitacora > 0) queryParams += `&idSede=${this.filtroSedeBitacora}`;
     if (this.textoBusquedaBitacora.trim()) queryParams += `&busqueda=${encodeURIComponent(this.textoBusquedaBitacora.trim())}`;
-    else if (this.fechaBitacora) queryParams += `&fecha=${this.fechaBitacora}`;
-
-    this.api.getBitacora(queryParams).subscribe({
+    queryParams += periodo(a, b) + '&accion=' + this.tipoFiltro;
+    todasLasPaginas(p => this.api.getBitacora(queryParams.replace('?pagina=1', '?pagina=' + p))).subscribe({
         next: (res: any) => {
             const datos = Array.isArray(res) ? res : (res.datos || res.data || []);
             if (datos.length === 0) { this.alertService.mostrarAlerta('Aviso', 'No hay registros para exportar.', 'warning'); return; }
@@ -139,7 +147,8 @@ export class BitacoraComponent implements OnInit {
                     : (this.usuarioSesion?.sede || 'Sede asignada');
                 const filtros = [`Sede: ${sedeFiltro}`];
                 if (this.textoBusquedaBitacora.trim()) filtros.push(`Búsqueda: ${this.textoBusquedaBitacora.trim()}`);
-                else if (this.fechaBitacora) filtros.push(`Fecha: ${this.fechaBitacora}`);
+                if (this.tipoFiltro) filtros.push('Acción: ' + this.tipoFiltro);
+    filtros.push('Desde ' + (a || 'el inicio') + ' hasta ' + (b || 'la última fecha'));
                 const lineasFiltro = documento.splitTextToSize(`Filtros aplicados: ${filtros.join(' · ')}`, 180);
                 documento.setFont("helvetica", "bold"); documento.text(lineasFiltro, 14, y); y += lineasFiltro.length * 4 + 4;
                 

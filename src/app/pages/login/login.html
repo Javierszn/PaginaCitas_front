@@ -52,15 +52,15 @@
 <!-- MODAL DE CAMBIO DE CONTRASEÑA FORZOSO (PRIMER LOGIN) -->
     @if (mostrarModalRecuperacion) {
       <div class="modal-backdrop fade show" style="z-index: 1070; background-color: rgba(5, 90, 28, 0.9);"></div>
-      <div class="modal d-block text-center" tabindex="-1" style="z-index: 1075; margin-top: 5vh;">
+      <div class="modal d-block text-center account-setup formulario-modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="recuperacion-titulo" style="z-index: 1075;">
         <div class="modal-dialog modal-dialog-centered" style="max-width: 450px;">
-          <div class="modal-content rounded-4 border-0 shadow-lg p-4">
-            <div class="modal-body">
-              <h5 class="fw-bold text-dark mb-3">Recuperar Contraseña</h5>
+          <div class="modal-content rounded-4 border-0 shadow-lg">
+            <div class="modal-body account-setup-body">
+              <h5 id="recuperacion-titulo" class="fw-bold text-dark mb-3">Recuperar Contraseña</h5>
               <p class="text-secondary" style="font-size: 0.85rem;">Escribe tu usuario. Si se autoriza la recuperación, la contraseña temporal se enviará al correo registrado en tu cuenta.</p>
-              <input type="text" class="form-control mb-3 text-center" [(ngModel)]="usernameRecuperacion" name="usernameRecuperacion" placeholder="Su nombre de usuario">
+              <input type="text" class="form-control mb-3 text-center" [(ngModel)]="usernameRecuperacion" name="usernameRecuperacion" aria-label="Nombre de usuario" autocomplete="username" placeholder="Su nombre de usuario">
               <div class="d-flex justify-content-center mb-3">
-                <div id="captcha-recuperacion"></div>
+                <div id="captcha-recuperacion" class="formulario-captcha"></div>
               </div>
               <button class="btn btn-success rounded-pill px-4 py-2 fw-bold w-100 mb-2" (click)="solicitarRecuperacion()" [disabled]="enviandoRecuperacion">
                 @if (enviandoRecuperacion) { Enviando... } @else { Enviar Solicitud }
@@ -74,14 +74,14 @@
     @if (mostrarForzarPassword) {
       <div class="modal-backdrop fade show" style="z-index: 1070; background-color: rgba(5, 90, 28, 0.9);"></div>
       
-      <div class="modal d-block text-center" tabindex="-1" style="z-index: 1075; margin-top: 5vh;">
+      <div class="modal d-block text-center account-setup formulario-modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="account-setup-title" style="z-index: 1075;">
         <div class="modal-dialog modal-dialog-centered" style="max-width: 500px;">
-          <div class="modal-content rounded-4 border-0 shadow-lg" style="animation: dropIn 0.3s ease; max-height: 90vh; overflow-y: auto;">
-            <div class="modal-body p-5">
+          <div class="modal-content rounded-4 border-0 shadow-lg" style="animation: dropIn 0.3s ease;">
+            <div class="modal-body account-setup-body">
               <div class="mb-4">
                   <i class="fa-solid fa-shield-halved" style="font-size: 4.5rem; color: #055A1C;"></i>
               </div>
-              <h4 class="fw-bold text-dark mb-2">Seguridad de la Cuenta</h4>
+              <h4 id="account-setup-title" class="fw-bold text-dark mb-2">Seguridad de la Cuenta</h4>
               <p class="text-secondary fs-6 mb-4">Crea una contraseña personal y registra un correo y teléfono de contacto. El correo se usará para recuperar el acceso.</p>
 
               <!-- NUEVO CUADRO DE REQUISITOS DE CONTRASEÑA -->
@@ -94,20 +94,20 @@
               </div>
 
               <div class="input-group mb-3">
-                <input [type]="mostrarNuevaPassword ? 'text' : 'password'" class="form-control text-center" [(ngModel)]="nuevaPassword" placeholder="Nueva Contraseña">
+                <input [type]="mostrarNuevaPassword ? 'text' : 'password'" class="form-control text-center" [(ngModel)]="nuevaPassword" placeholder="Nueva contraseña" aria-label="Nueva contraseña" autocomplete="new-password">
                 <button class="btn btn-outline-secondary" type="button" (click)="mostrarNuevaPassword = !mostrarNuevaPassword" [attr.aria-label]="mostrarNuevaPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"><i [class]="mostrarNuevaPassword ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye'"></i></button>
               </div>
               <div class="input-group mb-4">
-                <input [type]="mostrarConfirmarPassword ? 'text' : 'password'" class="form-control text-center" [(ngModel)]="confirmarPassword" placeholder="Confirmar Contraseña">
+                <input [type]="mostrarConfirmarPassword ? 'text' : 'password'" class="form-control text-center" [(ngModel)]="confirmarPassword" placeholder="Confirmar contraseña" aria-label="Confirmar contraseña" autocomplete="new-password">
                 <button class="btn btn-outline-secondary" type="button" (click)="mostrarConfirmarPassword = !mostrarConfirmarPassword" [attr.aria-label]="mostrarConfirmarPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"><i [class]="mostrarConfirmarPassword ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye'"></i></button>
               </div>
-              <input type="email" class="form-control mb-3" [(ngModel)]="correoCuenta" name="correoCuenta" placeholder="Correo electrónico de la cuenta" autocomplete="email" required>
-              <label class="form-label w-100 text-start">Teléfono de contacto</label>
+              <input type="email" class="form-control mb-3" [(ngModel)]="correoCuenta" name="correoCuenta" placeholder="Correo electrónico de la cuenta" aria-label="Correo electrónico de la cuenta" autocomplete="email" required>
+              <label for="telefono-cuenta" class="form-label w-100 text-start">Teléfono de contacto</label>
               <div class="input-group mb-4">
-                <select class="form-select" style="flex: 0 0 48%; width: 48%; min-width: 140px; max-width: 165px;" aria-label="Lada del país" [(ngModel)]="ladaCuenta" (ngModelChange)="normalizarTelefonoCuenta()" name="ladaCuenta">
+                <select class="form-select" style="flex: 0 0 clamp(6.2rem, 44%, 10rem); min-width: 0;" aria-label="Lada del país" [(ngModel)]="ladaCuenta" (ngModelChange)="normalizarTelefonoCuenta()" name="ladaCuenta">
                   <option *ngFor="let opcion of ladasPaises" [value]="opcion.codigo">{{ opcion.pais }} (+{{ opcion.codigo }})</option>
                 </select>
-                <input type="tel" class="form-control" [(ngModel)]="telefonoCuenta" (input)="normalizarTelefonoCuenta()" name="telefonoCuenta" placeholder="Número telefónico" autocomplete="tel-national" inputmode="numeric" [attr.maxlength]="maximoTelefonoCuenta()" required>
+                <input type="tel" class="form-control" [(ngModel)]="telefonoCuenta" (input)="normalizarTelefonoCuenta()" id="telefono-cuenta" name="telefonoCuenta" placeholder="Número telefónico" autocomplete="tel-national" inputmode="numeric" [attr.maxlength]="maximoTelefonoCuenta()" required>
               </div>
               @if (errorCambioPassword) {
                 <div class="alert alert-danger text-start" role="alert">{{ errorCambioPassword }}</div>
