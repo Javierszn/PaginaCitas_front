@@ -7,6 +7,7 @@
     </div>
     @if (usuarioSesion?.rol === 'Dirección') {
       <div class="page-heading-actions">
+        <button type="button" class="btn panel-action" rc-actualizar-panel></button>
         <button class="btn position-relative notifications-action" type="button" (click)="abrirBandeja()" title="Ver notificaciones" aria-label="Ver notificaciones">
           <i class="fa-solid fa-bell fs-5" [style.color]="notificacionesNuevas > 0 ? '#E60064' : '#9d9d9c'"></i>
           @if (notificacionesNuevas > 0) {
@@ -14,11 +15,12 @@
           }
         </button>
         <button class="btn panel-action" type="button" (click)="abrirMiCuenta()"><i class="fa-solid fa-user-pen me-2"></i>Mi cuenta</button>
-        <button class="btn panel-action" type="button" (click)="abrirModalPeticion(false)"><i class="fa-solid fa-circle-question me-2"></i>Solicitar Ayuda</button>
+        <button class="btn panel-action" type="button" (click)="abrirModalPeticion()"><i class="fa-solid fa-circle-question me-2"></i>Solicitar Ayuda</button>
         <button class="btn logout-action" type="button" (click)="cerrarSesion()" title="Cerrar la sesión actual"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span>Cerrar sesión</span></button>
       </div>
     } @else {
       <div class="page-heading-actions">
+        <button type="button" class="btn panel-action" rc-actualizar-panel></button>
         <button class="btn panel-action position-relative" type="button" (click)="abrirSoporte()">
           <i class="fa-solid fa-bell me-2" aria-hidden="true"></i>Soporte
           @if (notificacionesNuevas > 0) { <span class="badge bg-danger ms-1">{{ notificacionesNuevas }}</span> }
@@ -62,8 +64,8 @@
             </div>
             <div class="col">
               <select class="form-select" aria-label="Sede" [(ngModel)]="nuevoUsuario.idSede">
-                @for (s of sedes; track s.idSede) {
-                  <option [value]="s.idSede">{{ s.nombre }}</option>
+                @for (s of sedesConfigurables; track s.idSede) {
+                  <option [ngValue]="s.idSede">{{ s.nombre }}</option>
                 }
               </select>
             </div>
@@ -74,18 +76,18 @@
 
           <div class="personal-filtros rounded-3 p-3 mb-2">
             <label>Nombre o usuario
-              <input class="form-control" type="search" [(ngModel)]="personal">
+              <input class="form-control" type="search" [(ngModel)]="personal" (ngModelChange)="paginaPersonal = 1">
             </label>
             <label>Sede
-              <select class="form-select" [(ngModel)]="sedePersonal">
+              <select class="form-select" [(ngModel)]="sedePersonal" (ngModelChange)="paginaPersonal = 1">
                 <option [ngValue]="0">Todas</option>
-                @for (sede of sedes; track sede.idSede) {
+                @for (sede of sedesConfigurables; track sede.idSede) {
                   <option [ngValue]="sede.idSede">{{ sede.nombre }}</option>
                 }
               </select>
             </label>
             <label>Rol
-              <select class="form-select" [(ngModel)]="rolPersonal">
+              <select class="form-select" [(ngModel)]="rolPersonal" (ngModelChange)="paginaPersonal = 1">
                 <option value="">Todos</option>
                 @for (rol of rolesDisponibles; track rol.idRol) {
                   <option [value]="rol.nombreRol">{{ rol.nombreRol }}</option>
@@ -93,16 +95,19 @@
               </select>
             </label>
             <label>Estado
-              <select class="form-select" [(ngModel)]="estadoPersonal">
+              <select class="form-select" [(ngModel)]="estadoPersonal" (ngModelChange)="paginaPersonal = 1">
                 <option value="">Todos</option>
                 <option value="activo">Activo</option>
                 <option value="bloqueado">Bloqueado</option>
               </select>
             </label>
-            <button class="btn btn-success fw-bold" type="button"
-                    (click)="personal = rolPersonal = estadoPersonal = ''; sedePersonal = 0">Limpiar filtros</button>
+            <div class="personal-acciones d-flex flex-wrap gap-2">
+              <button class="btn btn-success fw-bold" type="button" (click)="limpiarFiltrosPersonal()">Limpiar filtros</button>
+              <button class="btn btn-success fw-bold" type="button" (click)="pdfPersonal()" aria-label="PDF de gestión de personal">PDF</button>
+            </div>
           </div>
-          <small class="text-muted d-block mb-2">{{ personalVisible.length }} personas</small>
+          @let vista = vistaPersonal;
+          <small class="text-muted d-block mb-2">{{ vista.total }} {{ vista.total === 1 ? 'persona' : 'personas' }}</small>
           <div class="table-responsive">
             <table class="table table-hover align-middle personal-tabla" style="font-size: 0.85rem;">
               <thead style="background-color: #fdfdfd;">
@@ -116,13 +121,19 @@
                 </tr>
               </thead>
               <tbody>
-                @for (usr of personalVisible; track usr.idUsuario) {
+                @for (usr of vista.filas; track usr.idUsuario) {
                   <tr>
                     <td class="fw-semibold text-dark">{{ usr.nombreCompleto }}</td>
                     <td>{{ usr.username }}</td>
                     <td>
-                      <select class="form-select form-select-sm" style="max-width: 250px;" [(ngModel)]="usr.idSede" (ngModelChange)="cambiarSedeUsuario(usr)">
-                        @for (s of sedes; track s.idSede) {
+                      <select class="form-select form-select-sm" style="max-width: 250px;" [attr.aria-label]="'Sucursal de ' + usr.username"
+                              [(ngModel)]="usr.idSede" (ngModelChange)="cambiarSedeUsuario(usr)">
+                        @if (+usr.idSede === idSedeOtrosEstados) {
+                          <option [ngValue]="usr.idSede" disabled>{{ usr.sede || 'Otros Estados' }} (asignación histórica)</option>
+                        } @else if (!sedeConfigurable(usr.idSede)) {
+                          <option [ngValue]="usr.idSede" disabled>{{ usr.sede || ('Sede ' + usr.idSede) }} (deshabilitada)</option>
+                        }
+                        @for (s of sedesConfigurables; track s.idSede) {
                           <option [ngValue]="s.idSede">{{ s.nombre }}</option>
                         }
                       </select>
@@ -141,6 +152,10 @@
                       @else { <span class="badge" style="background-color: #E60064;">Bloqueado</span> }
                     </td>
                     <td class="text-center">
+                      <button type="button" class="btn btn-sm btn-outline-secondary me-2" title="Editar datos"
+                              [attr.aria-label]="'Editar datos de ' + usr.username" (click)="abrirEdicionPersonal(usr, editarPersonal)">
+                        <i class="fa-solid fa-pencil" aria-hidden="true"></i>
+                      </button>
                       <button class="btn btn-sm btn-outline-secondary me-2" title="Cambiar Contraseña" (click)="cambiarPasswordUsuario(usr.idUsuario)">
                         <i class="fa-solid fa-key"></i>
                       </button>
@@ -149,51 +164,45 @@
                       </button>
                     </td>
                   </tr>
+                } @empty {
+                  <tr><td colspan="6" class="text-center text-muted py-4">No hay personal para estos filtros.</td></tr>
                 }
               </tbody>
             </table>
           </div>
+          <rc-paginacion etiqueta="Páginas de personal" [pagina]="vista.pagina" [totalPaginas]="vista.totalPaginas"
+                         (cambioPagina)="paginaPersonal = $event"></rc-paginacion>
+          <dialog #editarPersonal class="border-0 rounded-4 shadow p-4" aria-labelledby="editar-personal-titulo"
+                  style="width: min(30rem, calc(100% - 2rem));" (cancel)="guardandoDatosPersonal && $event.preventDefault()">
+            <form (ngSubmit)="guardarDatosPersonal(editarPersonal)">
+              <h2 id="editar-personal-titulo" class="h5 fw-bold text-success mb-3">Editar datos del empleado</h2>
+              <label class="form-label d-block mb-3">Nombre completo
+                <input class="form-control" name="nombrePersonal" [(ngModel)]="datosPersonal.nombreCompleto"
+                       maxlength="100" required [disabled]="guardandoDatosPersonal">
+              </label>
+              <label class="form-label d-block">Usuario
+                <input class="form-control" name="usernamePersonal" [(ngModel)]="datosPersonal.username"
+                       maxlength="50" required [disabled]="guardandoDatosPersonal">
+              </label>
+              <small class="text-muted d-block">Al cambiar el usuario se cierran sus sesiones abiertas.</small>
+              @if (errorDatosPersonal) { <p class="text-danger small mt-3 mb-0" role="alert">{{ errorDatosPersonal }}</p> }
+              <div class="mt-4 d-flex flex-wrap justify-content-end gap-2">
+                <button class="btn btn-outline-secondary" type="button" [disabled]="guardandoDatosPersonal" (click)="editarPersonal.close()">Cancelar</button>
+                <button class="btn btn-success" type="submit" [disabled]="guardandoDatosPersonal">
+                  {{ guardandoDatosPersonal ? 'Guardando…' : 'Guardar datos' }}
+                </button>
+              </div>
+            </form>
+          </dialog>
         </div>
       </div>
     </div>
     }
 
-    <div class="col-12 mb-4">
-      <section class="card shadow-sm border-0 rounded-4 bg-white">
-        <header class="card-header bg-white p-4 border-bottom">
-          <h6 class="fw-bold mb-0 text-dark"><i class="fa-solid fa-bullhorn me-2 text-success"></i>Avisos del portal ciudadano</h6>
-        </header>
-        <div class="card-body p-4 row g-4 mx-0 mt-0 pt-0">
-          <div class="col-12 col-lg-5 px-1">
-            <h6 class="small fw-bold text-secondary">NUEVO AVISO</h6>
-            <label class="w-100 small">Imagen JPG o PNG · Hasta 3 MB
-              <input class="form-control mt-1" type="file" accept="image/jpeg,image/png" (change)="archivo($event)">
-            </label>
-            <label class="w-100 small mt-3">O pega el enlace directo de la imagen
-              <input class="form-control mt-1" type="url" placeholder="https://" [(ngModel)]="imagen" (ngModelChange)="lista=false;vista=$event.trim().startsWith('https://')?$event.trim():''">
-            </label>
-            @if(vista){
-              <img class="w-100 rounded my-2" style="max-height:220px;object-fit:contain" [src]="vista" referrerpolicy="no-referrer" alt="Vista previa" (load)="lista=true" (error)="lista=false">
-              @if(!lista){<small class="d-block text-secondary">Comprueba que la imagen se pueda abrir.</small>}
-            }
-            <button class="btn btn-success fw-bold mt-3" [disabled]="publicando||!lista" (click)="publicar()">Publicar aviso</button>
-          </div>
-          <div class="col-12 col-lg-7">
-            <h6 class="small fw-bold text-secondary">AVISOS PUBLICADOS ({{avisos.length}})</h6>
-            <p class="small text-muted">El más reciente aparece primero. Puedes retirar cada aviso por separado.</p>
-            <div class="row g-3">
-            @for(a of avisos;track a.idAviso){
-              <div class="col-12 col-sm-6"><div class="border rounded-3 p-2">
-                <img class="w-100 bg-light rounded" style="height:155px;object-fit:contain" [src]="a.imagenUrl" referrerpolicy="no-referrer" [alt]="a.titulo">
-                <div class="d-flex align-items-center justify-content-between mt-2"><small>Aviso {{$index+1}}</small>
-                <button class="btn btn-sm btn-outline-danger" [disabled]="publicando" (click)="publicar(a.idAviso)">Retirar</button></div>
-              </div></div>
-            } @empty {<p class="small">Todavía no hay avisos publicados.</p>}
-            </div>
-          </div>
-        </div>
-      </section>
+    <div class="col-lg-12 mb-4">
+      <rc-oficialias (cambio)="cargarSedes(true)"></rc-oficialias>
     </div>
+
     <div class="col-lg-12 mb-4">
       <div class="card shadow-sm border-0 rounded-4 bg-white" style="border: 1px solid #f4f4f4 !important;">
         <div class="card-header bg-white p-4 border-bottom">
@@ -202,43 +211,132 @@
         <div class="card-body p-4">
           <div class="row mb-3">
             <div class="col-md-5 col-lg-4">
-              <label class="form-label fw-bold small text-secondary">SEDE A CONFIGURAR</label>
-              <select class="form-select" [disabled]="hayPendientes" [(ngModel)]="sedeConfiguracion" (change)="cargarTramitesAdmin()">
-                @for (sede of sedes; track sede.idSede) { <option [ngValue]="sede.idSede">{{ sede.nombre }}</option> }
+              <label for="sede-configurar-agenda" class="form-label fw-bold small text-secondary">SEDE A CONFIGURAR</label>
+              <select id="sede-configurar-agenda" class="form-select" [disabled]="hayPendientes || guardandoAgenda" [(ngModel)]="sedeConfiguracion" (change)="cargarTramitesAdmin()">
+                @for (sede of sedesConfigurables; track sede.idSede) { <option [ngValue]="sede.idSede">{{ sede.nombre }}</option> }
               </select>
             </div>
           </div>
           @if (hayPendientes) { <p class="alert alert-warning" role="status">Hay cambios sin guardar. Guarda o descarta cada fila antes de cambiar de sede.</p> }
-          <p>El límite se aplica por trámite y día. Con cero se cierra el cupo. Deja ambas horas vacías para usar el horario de la sede.</p>
+          <p>Usa un rango, horas específicas o ambos. Si dejas todas las horas vacías, se usa el horario de la sede.</p>
           <div class="agenda-lista">
             
-            @for (cat of categoriasAdmin; track cat.idCategoria) {
-              <fieldset class="agenda-fila" [disabled]="cat.guardando">
-                <legend>{{cat.nombreCategoria}}</legend>
-                <label>Desde<input class="form-control" type="date" [(ngModel)]="cat.fechaInicio"></label>
-                <label>Hasta<input class="form-control" type="date" [(ngModel)]="cat.fechaFin"></label>
-                <label>Hora de inicio<input class="form-control" type="time" [(ngModel)]="cat.horaInicio"></label>
-                <label>Hora de fin<input class="form-control" type="time" [(ngModel)]="cat.horaFin"></label>
-                <label>Precio ($)<input class="form-control" type="number" min="0" [(ngModel)]="cat.costo"></label>
-                <label>Duración<select class="form-select" [(ngModel)]="cat.duracionMinutos">
-                  @for (m of [15,20,30,45,60]; track m) { <option [ngValue]="m">{{m}} min</option> }
-                </select></label>
-                <label>Límite diario<input class="form-control" type="number" min="0" [(ngModel)]="cat.limiteDiarioSede"></label>
-                <label><input type="checkbox" [(ngModel)]="cat.activo"> Activo</label>
+            @for (cat of categoriasAdmin; track cat.clave) {
+              <details class="agenda-categoria">
+                <summary>
+                  <span class="agenda-resumen">
+                    <strong>{{cat.nombreCategoria}}</strong>
+                    <span class="small text-secondary">{{cat.activa !== false && hayServiciosActivos(cat.preciosPorTramite) ? 'Activo' : 'Inactivo'}} · Cupo: {{cat.limiteDiarioSede}}
+                      @if (cat.fechaInicio || cat.fechaFin) {
+                        · {{ (cat.fechaInicio | date:'dd/MM/yyyy') || 'Desde el inicio' }} a {{ (cat.fechaFin | date:'dd/MM/yyyy') || 'Sin fecha final' }}
+                      }
+                    </span>
+                    @if (pendiente(cat)) { <span class="badge text-bg-warning">Cambios sin guardar</span> }
+                  </span>
+                  <i class="fa-solid fa-chevron-down agenda-chevron" aria-hidden="true"></i>
+                </summary>
+                <fieldset class="agenda-fila" [disabled]="cat.guardando" [attr.aria-label]="cat.nombreCategoria">
+                <div class="agenda-datos">
+                  <label>Desde<input class="form-control" type="date" [(ngModel)]="cat.fechaInicio"></label>
+                  <label>Hasta<input class="form-control" type="date" [(ngModel)]="cat.fechaFin"></label>
+                  <label>Duración<select class="form-select" [(ngModel)]="cat.duracionMinutos">
+                    @for (m of [15,20,30,45,60]; track m) { <option [ngValue]="m">{{m}} min</option> }
+                  </select></label>
+                  <label>Límite diario<input class="form-control" type="number" min="0" [(ngModel)]="cat.limiteDiarioSede"></label>
+                </div>
+                <div class="agenda-configuracion-horaria">
+                  <div class="agenda-par-horas">
+                    <label>Hora de inicio<input class="form-control" type="time" [(ngModel)]="cat.horaInicio"></label>
+                    <label>Hora de fin<input class="form-control" type="time" [(ngModel)]="cat.horaFin"></label>
+                  </div>
+                  <div class="agenda-horas">
+                    <div class="agenda-hora-puntual">
+                      <label>Agregar hora específica<input type="time" class="form-control" [(ngModel)]="cat.nuevaHora"></label>
+                      <button type="button" class="btn btn-outline-success" (click)="agregarHoraEspecifica(cat)"
+                              [disabled]="!cat.nuevaHora || cat.horasEspecificas.includes(cat.nuevaHora) || cat.horasEspecificas.length >= 83">+ Agregar</button>
+                    </div>
+                    @if (cat.horasEspecificas.length) {
+                      <div class="d-flex flex-wrap gap-2 mt-2">
+                        @for (hora of cat.horasEspecificas; track hora) {
+                          <button type="button" class="btn btn-sm btn-outline-success rounded-pill"
+                                  [attr.aria-label]="'Quitar la hora ' + hora" (click)="cat.horasEspecificas.splice($index, 1)">{{hora}} ×</button>
+                        }
+                      </div>
+                    }
+                  </div>
+                <div class="agenda-multiplicador">
+                  <div class="d-flex align-items-center gap-2 mb-1">
+                    <label [attr.for]="'multiplicador-' + cat.clave">Multiplicador de citas</label>
+                    <span class="agenda-ayuda-control" #controlAyuda
+                          [class.agenda-ayuda-abierta]="ayudaMultiplicador?.clave === cat.clave && ayudaMultiplicador?.abierta"
+                          [class.agenda-ayuda-cerrada]="ayudaMultiplicador?.clave === cat.clave && !ayudaMultiplicador?.abierta"
+                          (pointerenter)="entrarAyudaMultiplicador(cat.clave, controlAyuda, $event)"
+                          (pointerleave)="salirAyudaMultiplicador(cat.clave, controlAyuda, $event)"
+                          (focusin)="posicionarAyudaMultiplicador(controlAyuda)"
+                          (focusout)="restablecerAyudaMultiplicador(cat.clave)"
+                          (keydown.escape)="ayudaMultiplicador = { clave: cat.clave, abierta: false }">
+                      <button type="button" class="btn btn-sm btn-outline-success rounded-circle lh-1"
+                              aria-label="¿Para qué sirve el multiplicador de citas?"
+                              [attr.aria-describedby]="'ayuda-multiplicador-' + cat.clave"
+                              (click)="alternarAyudaMultiplicador(cat.clave, controlAyuda)">i</button>
+                      <span class="agenda-ayuda" role="tooltip" [id]="'ayuda-multiplicador-' + cat.clave">
+                        Define cuántas citas se pueden atender al mismo tiempo en un horario. Elige el número de ventanillas disponibles para ese trámite. El límite diario sigue aplicando.
+                      </span>
+                    </span>
+                  </div>
+                  <select class="form-select" [id]="'multiplicador-' + cat.clave" [(ngModel)]="cat.citasPorHorario">
+                    @for (factor of [1, 2, 3, 4]; track factor) {
+                      <option [ngValue]="factor">x{{ factor }}</option>
+                    }
+                  </select>
+                </div>
+                </div>
+                <label class="d-flex align-items-center gap-2">
+                  <input #todosActivos class="form-check-input mt-0" type="checkbox"
+                         [checked]="todosServiciosActivos(cat.preciosPorTramite)"
+                         [indeterminate]="hayServiciosActivos(cat.preciosPorTramite) && !todosServiciosActivos(cat.preciosPorTramite)"
+                         (change)="actualizarEstadoServicios(cat.preciosPorTramite, todosActivos.checked)">
+                  Todos los servicios activos
+                </label>
+                <div class="agenda-precios border-top pt-3">
+                  <h6 class="fw-bold mb-2">Precios y estado por servicio</h6>
+                  @for (servicio of cat.preciosPorTramite; track servicio.idTramite) {
+                    <div class="row g-2 align-items-end mb-2">
+                      <strong class="col-12 col-lg-5">{{ servicio.nombreTramite }}</strong>
+                      <label class="col-6 col-lg">Precio base ($)
+                        <input class="form-control" type="number" min="0" step="0.01" max="99999999.99" [(ngModel)]="servicio.costo">
+                      </label>
+                      @if (servicio.admiteCuota) {
+                        <label class="col-6 col-lg">Trámite de enlace ($)
+                          <input class="form-control" type="number" min="0" step="0.01" max="99999999.99" [(ngModel)]="servicio.cuotaAdicional">
+                        </label>
+                      }
+                      <span class="col col-lg-auto">Total <strong>{{ ((servicio.costo || 0) + (servicio.cuotaAdicional || 0)) | currency:'MXN':'symbol-narrow' }}</strong></span>
+                      <label class="col-auto d-flex align-items-center gap-2">
+                        <input class="form-check-input mt-0" type="checkbox" [(ngModel)]="servicio.activo"
+                               [attr.aria-label]="'Activar ' + servicio.nombreTramite">
+                        Activo
+                      </label>
+                    </div>
+                  }
+                </div>
                 <div class="agenda-acciones">
                   @if (capacidad(cat) !== null) {
-                    <small class="me-auto">Hasta {{cat.activo ? capacidad(cat) : 0}} citas por trámite en un día libre.</small>
+                    <small class="me-auto">Hasta {{hayServiciosActivos(cat.preciosPorTramite) ? capacidad(cat) : 0}} citas por trámite en un día libre.</small>
                   }
                   @if (pendiente(cat)) {
-                    <strong class="text-warning-emphasis">Cambios sin guardar</strong>
-                    <button class="btn btn-outline-secondary" (click)="descartar(cat)">Descartar</button>
+                    <button type="button" class="btn btn-outline-secondary" (click)="descartar(cat)">Descartar</button>
                   }
-                  <button class="btn btn-success" [disabled]="!pendiente(cat)" (click)="actualizarCategoria(cat)">{{cat.guardando ? 'Guardando…' : pendiente(cat) ? 'Guardar' : 'Guardado'}}</button>
+                  <button type="button" class="btn btn-outline-secondary" (click)="cerrarFechas(cat)">Cerrar fechas</button>
+                  <button type="button" class="btn btn-success" [disabled]="!pendiente(cat)" (click)="actualizarCategoria(cat)">{{cat.guardando ? 'Guardando…' : pendiente(cat) ? 'Guardar' : 'Guardado'}}</button>
                 </div>
-              </fieldset>
+                </fieldset>
+              </details>
             }
           
           </div>
+          <rc-cupos-extra [idSede]="sedeConfiguracion" [categorias]="categoriasAdmin" [diasInhabiles]="diasInhabilesAdmin"
+                          (reporte)="pdfCuposExtra($event)"></rc-cupos-extra>
         </div>
       </div>
     </div>
@@ -255,34 +353,147 @@
             <div class="col-md-5 border-end pe-4">
               <h6 class="fw-bold text-secondary mb-3" style="font-size: 0.85rem;">BLOQUEAR DÍA ESPECÍFICO</h6>
               <div class="mb-3">
-                <input type="date" class="form-control mb-2" [(ngModel)]="nuevoDiaInhabil.fecha">
-                <input type="text" class="form-control mb-3" placeholder="Motivo (Ej. Día Festivo)" [(ngModel)]="nuevoDiaInhabil.motivo">
-                <button class="btn btn-institutional-critical fw-bold shadow-sm w-100" (click)="agregarDiaInhabil()">Bloquear Día en Calendario <i class="fa-solid fa-lock ms-1"></i></button>
+                <fieldset [disabled]="guardandoDia">
+                  <label for="sede-nuevo-cierre" class="form-label small fw-semibold">Alcance / Sede</label>
+                  <select id="sede-nuevo-cierre" class="form-select mb-2" [(ngModel)]="nuevoDiaInhabil.idSede">
+                    <option [ngValue]="null">Todas las sedes</option>
+                    @for (sede of sedesConfigurables; track sede.idSede) {
+                      <option [ngValue]="sede.idSede">{{ sede.nombre }}</option>
+                    }
+                  </select>
+                  <input type="date" class="form-control mb-2" aria-label="Fecha a bloquear" [(ngModel)]="nuevoDiaInhabil.fecha">
+                  <input type="text" class="form-control mb-3" placeholder="Motivo (Ej. Día Festivo)" maxlength="100"
+                         aria-label="Motivo del bloqueo" [(ngModel)]="nuevoDiaInhabil.motivo">
+                  <button class="btn btn-institutional-critical fw-bold shadow-sm w-100" (click)="agregarDiaInhabil()">
+                    {{ guardandoDia ? 'Guardando…' : 'Bloquear Día en Calendario' }} <i class="fa-solid fa-lock ms-1"></i>
+                  </button>
+                </fieldset>
               </div>
             </div>
             <div class="col-md-7 ps-4">
-              <div class="row g-2 mb-3 align-items-end"><rc-periodo [inicio]="diaDesde" [fin]="diaHasta" (limpiar)="motivoFiltro=''" (cambio)="diaDesde=$event[0];diaHasta=$event[1];"></rc-periodo>
-<label class="col small fw-semibold">Motivo<input class="form-control" placeholder="Buscar motivo" [(ngModel)]="motivoFiltro"></label><div class="col-auto"><button class="btn btn-success fw-bold" (click)="pdfDias()"><i class="fa-solid fa-file-pdf me-2"></i>PDF</button></div></div>
-<div class="table-responsive" style="max-height: 200px; overflow-y: auto;">
+              <div class="row g-2 mb-3 align-items-end">
+                <rc-periodo [inicio]="diaDesde" [fin]="diaHasta" (limpiar)="motivoFiltro='';sedeFiltroDias='todos'"
+                            (cambio)="diaDesde=$event[0];diaHasta=$event[1];paginaDias=1"></rc-periodo>
+                <div class="col-12 col-lg small">
+                  <label for="sede-filtro-cierres" class="fw-semibold">Filtrar por alcance</label>
+                  <select id="sede-filtro-cierres" class="form-select" [(ngModel)]="sedeFiltroDias" (ngModelChange)="paginaDias=1">
+                    <option [ngValue]="'todos'">Todas las sedes</option>
+                    @for (sede of sedesConfigurables; track sede.idSede) {
+                      <option [ngValue]="sede.idSede">{{ sede.nombre }}</option>
+                    }
+                  </select>
+                </div>
+                <label class="col small fw-semibold">Motivo
+                  <input class="form-control" placeholder="Buscar motivo" [(ngModel)]="motivoFiltro" (ngModelChange)="paginaDias=1">
+                </label>
+                <div class="col-auto">
+                  <button class="btn btn-success fw-bold" aria-label="Descargar PDF de días inhábiles" (click)="pdfDias()"><i class="fa-solid fa-file-pdf me-2" aria-hidden="true"></i>PDF</button>
+                </div>
+              </div>
+              @let diasPagina = vistaDias;
+              <div class="table-responsive">
                 <table class="table table-sm table-hover align-middle" style="font-size: 0.85rem;">
                   <thead class="table-light">
-                    <tr><th>Fecha Bloqueada</th><th>Motivo</th><th class="text-center">Liberar</th></tr>
+                    <tr><th>Fecha Bloqueada</th><th>Sede</th><th>Motivo</th><th class="text-center">Liberar</th></tr>
                   </thead>
                   <tbody>
-                    @for (dia of diasVisibles; track dia.id) {
+                    @for (dia of diasPagina.filas; track dia.id) {
                       <tr>
                         <td class="fw-bold text-danger">{{ dia.fecha | date:'dd/MM/yyyy' }}</td>
+                        <td>{{ dia.sede || nombreSedeDia(dia.idSede ?? null) }}</td>
                         <td>{{ dia.motivo }}</td>
-                        <td class="text-center"><button class="btn btn-sm btn-outline-secondary" (click)="eliminarDiaInhabil(dia.id)"><i class="fa-solid fa-trash-can"></i></button></td>
+                        <td class="text-center"><button class="btn btn-sm btn-outline-secondary" (click)="eliminarDiaInhabil(dia.id)" [attr.aria-label]="'Liberar cierre de ' + (dia.sede || nombreSedeDia(dia.idSede ?? null))"><i class="fa-solid fa-trash-can"></i></button></td>
                       </tr>
                     }
                   </tbody>
                 </table>
               </div>
+              <rc-paginacion etiqueta="Páginas de días inhábiles" [pagina]="diasPagina.pagina" [totalPaginas]="diasPagina.totalPaginas"
+                             (cambioPagina)="paginaDias=$event"></rc-paginacion>
             </div>
           </div>
         </div>
       </div>
+    </div>
+
+    <div class="col-12 mb-4">
+      <section class="card shadow-sm border-0 rounded-4 bg-white">
+        <header class="card-header bg-white p-4 border-bottom">
+          <h6 class="fw-bold mb-0 text-dark"><i class="fa-solid fa-bullhorn me-2 text-success"></i>Avisos del portal ciudadano</h6>
+        </header>
+        <div class="card-body p-4 row g-4 mx-0 mt-0 pt-0">
+          <div class="col-12 col-lg-5 px-1">
+            <h6 class="small fw-bold text-secondary">NUEVO AVISO</h6>
+            <label class="w-100 small">Imagen JPG o PNG · Hasta 3 MB
+              <input class="form-control mt-1" type="file" accept="image/jpeg,image/png" (change)="archivo($event)">
+            </label>
+            <label class="w-100 small mt-3">O pega el enlace directo de la imagen
+              <input class="form-control mt-1" type="url" placeholder="https://" [(ngModel)]="imagen" (ngModelChange)="lista=false;vista=$event.trim().startsWith('https://')?$event.trim():''">
+            </label>
+            <label class="w-100 small mt-3">Enlace al hacer clic (opcional)
+              <input class="form-control mt-1" type="url" placeholder="https://..." maxlength="500" [(ngModel)]="enlaceAviso">
+            </label>
+            @if(vista){
+              <img class="w-100 rounded my-2" style="max-height:220px;object-fit:contain" [src]="vista" referrerpolicy="no-referrer" alt="Vista previa" (load)="lista=true" (error)="lista=false">
+              @if(!lista){<small class="d-block text-secondary">Comprueba que la imagen se pueda abrir.</small>}
+            }
+            <button class="btn btn-success fw-bold mt-3" [disabled]="publicando||!lista" (click)="publicar()">Publicar aviso</button>
+          </div>
+          <div class="col-12 col-lg-7">
+            <h6 class="small fw-bold text-secondary">AVISOS PUBLICADOS ({{avisos.length}})</h6>
+            <p class="small text-muted">El aviso publicado más recientemente aparece primero.</p>
+            <div class="row g-3">
+            @for(a of avisos;track a.idAviso){
+              <div class="col-12 col-sm-6"><div class="border rounded-3 p-2">
+                <img class="w-100 bg-light rounded" style="height:155px;object-fit:contain" [src]="a.imagenUrl" referrerpolicy="no-referrer" [alt]="a.titulo">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
+                  <small>Aviso {{$index+1}}</small>
+                  <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-success" [disabled]="publicando"
+                            (click)="abrirEdicionAviso(a, editarAviso)"><i class="fa-solid fa-pencil me-1" aria-hidden="true"></i>Editar</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" [disabled]="publicando" (click)="publicar(a.idAviso)">Retirar</button>
+                  </div>
+                </div>
+                @if (a.enlaceUrl) {
+                  <small class="d-block mt-2 text-break"><i class="fa-solid fa-link me-1 text-success" aria-hidden="true"></i>Enlace {{ a.enlaceUrl }}</small>
+                }
+              </div></div>
+            } @empty {<p class="small">Todavía no hay avisos publicados.</p>}
+            </div>
+            <dialog #editarAviso class="border-0 rounded-4 shadow p-4 aviso-edicion" aria-labelledby="editar-aviso-titulo"
+                    (close)="avisoEditando=null" (cancel)="publicando && $event.preventDefault()">
+              @if (avisoEditando; as edicion) {
+                <form (ngSubmit)="guardarEdicionAviso(editarAviso)">
+                  <h2 id="editar-aviso-titulo" class="h5 fw-bold text-success mb-3">Editar aviso</h2>
+                  <fieldset [disabled]="publicando || edicion.leyendo">
+                    <label class="form-label d-block">Reemplazar imagen con un JPG o PNG de hasta 3 MB
+                      <input class="form-control mt-1" type="file" accept="image/jpeg,image/png" (change)="archivo($event, true)">
+                    </label>
+                    <label class="form-label d-block">Enlace directo de la imagen
+                      <input class="form-control mt-1" type="url" name="urlImagenEdicion" placeholder="https://..." maxlength="500"
+                             [(ngModel)]="edicion.urlImagen" (ngModelChange)="edicion.archivo='';edicion.error=''">
+                    </label>
+                    <img class="w-100 bg-light rounded aviso-edicion-vista mb-3" alt="Vista previa del aviso"
+                         [src]="edicion.archivo || (edicion.urlImagen.trim().startsWith('https://') ? edicion.urlImagen.trim() : edicion.aviso.imagenUrl)"
+                         referrerpolicy="no-referrer">
+                    <label class="form-label d-block">Enlace al hacer clic (opcional)
+                      <input class="form-control mt-1" type="url" name="enlaceEdicion" placeholder="https://..." maxlength="500"
+                             [(ngModel)]="edicion.enlace" (ngModelChange)="edicion.error=''">
+                    </label>
+                    @if (edicion.error) { <p class="small text-danger mb-0" role="alert">{{ edicion.error }}</p> }
+                  </fieldset>
+                  <div class="d-flex flex-wrap gap-2 justify-content-end mt-3">
+                    <button type="button" class="btn btn-outline-secondary" [disabled]="publicando" (click)="editarAviso.close()">Cancelar</button>
+                    <button type="submit" class="btn btn-success" [disabled]="publicando || edicion.leyendo">
+                      {{ publicando ? 'Guardando…' : 'Guardar cambios' }}
+                    </button>
+                  </div>
+                </form>
+              }
+            </dialog>
+          </div>
+        </div>
+      </section>
     </div>
     }
 
@@ -344,17 +555,8 @@
                 </tbody>
               </table>
             </div>
-            @if (totalPaginasAccesos > 1) {
-              <nav class="mt-4">
-                <ul class="pagination justify-content-center">
-                  @for (p of arregloPaginas; track p) {
-                    <li class="page-item" [class.active]="p === paginaActualAccesos">
-                      <button class="page-link" [style.background-color]="p === paginaActualAccesos ? '#055A1C' : '#fff'" [style.color]="p === paginaActualAccesos ? '#fff' : '#055A1C'" (click)="cargarAccesosAdmin(p)">{{ p }}</button>
-                    </li>
-                  }
-                </ul>
-              </nav>
-            }
+            <rc-paginacion etiqueta="Páginas del registro de accesos" [pagina]="paginaActualAccesos"
+                           [totalPaginas]="totalPaginasAccesos" (cambioPagina)="cargarAccesosAdmin($event)"></rc-paginacion>
           }
         </div>
       </div>
@@ -442,18 +644,18 @@
           </div>
 
           <div class="row g-3 align-items-end filtros-orden mb-4 p-3 rounded-3" style="background-color: #fafafa; border-left: 4px solid #055A1C;">
-            <rc-periodo [inicio]="ipDesde" [fin]="ipHasta" (limpiar)="busquedaIp='';filtroSedeIps=0;umbralSospechaIps=2;vistaIps='sospechosas'" (cambio)="ipDesde=$event[0];ipHasta=$event[1];cargarPanelIps(true)"></rc-periodo>
+            <rc-periodo [inicio]="ipDesde" [fin]="ipHasta" (limpiar)="limpiarFiltrosIps()" (cambio)="ipDesde=$event[0];ipHasta=$event[1];aplicarFiltrosIps()"></rc-periodo>
             <small class="text-muted">Se usa la fecha de la cita o, en IP bloqueadas, la fecha del bloqueo.</small>
             <div class="col-12 col-sm-6 col-lg-3">
               <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">FILTRAR POR SEDE</label>
-              <select class="form-select" [(ngModel)]="filtroSedeIps" (change)="cargarPanelIps(true)">
+              <select class="form-select" [(ngModel)]="filtroSedeIps" (change)="aplicarFiltrosIps()">
                 <option [ngValue]="0">Todas las sedes</option>
-                @for (sede of sedes; track sede.idSede) { <option [ngValue]="sede.idSede">{{ sede.nombre }}</option> }
+                @for (sede of sedesConfigurables; track sede.idSede) { <option [ngValue]="sede.idSede">{{ sede.nombre }}</option> }
               </select>
             </div>
             <div class="col-12 col-sm-6 col-lg-2">
               <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">UMBRAL SOSPECHA</label>
-              <select class="form-select" [(ngModel)]="umbralSospechaIps" (change)="cargarPanelIps(true)">
+              <select class="form-select" [(ngModel)]="umbralSospechaIps" (change)="aplicarFiltrosIps()">
                 <option [ngValue]="2">2+ citas activas</option>
                 <option [ngValue]="3">3+ citas activas</option>
                 <option [ngValue]="5">5+ citas activas</option>
@@ -474,6 +676,7 @@
             </div>
           </div>
 
+          @let ipsPagina = vistaIpsPaginada;
           @if (cargandoIps) {
             <div class="text-center my-5" style="color: #055A1C;"><div class="spinner-border" role="status"></div></div>
           } @else if (vistaIps === 'bloqueadas') {
@@ -492,7 +695,7 @@
                   </tr>
                 </thead>
                 <tbody>
-                  @for (b of listaIpsBloqueadas; track b.idBloqueo) {
+                  @for (b of ipsPagina.filas; track b.idBloqueo) {
                     <tr>
                       <td class="font-monospace fw-bold text-dark">{{ b.ipOrigen }}</td>
                       <td><span class="badge bg-light text-dark border">{{ b.sedeNombre }}</span></td>
@@ -539,7 +742,7 @@
                   </tr>
                 </thead>
                 <tbody>
-                  @for (item of listaIps; track item.ipOrigen) {
+                  @for (item of ipsPagina.filas; track item.ipOrigen) {
                     <tr [style.background-color]="item.estaBloqueada ? '#fff5f8' : (item.esSospechosa ? '#fffdf5' : '')">
                       <td>
                         <div class="font-monospace fw-bold text-dark fs-6">{{ item.ipOrigen }}</div>
@@ -601,6 +804,10 @@
               </table>
             </div>
           }
+          @if (!cargandoIps) {
+            <rc-paginacion etiqueta="Páginas de monitoreo de IPs" [pagina]="ipsPagina.pagina" [totalPaginas]="ipsPagina.totalPaginas"
+                           (cambioPagina)="paginaIps=$event"></rc-paginacion>
+          }
         </div>
       </div>
     </div>
@@ -643,12 +850,12 @@
 <!-- MODAL DE CREACIÓN DE PETICIONES DE SOPORTE -->
 @if (mostrarModalPeticion) {
   <div class="modal-backdrop fade show" style="z-index: 1050; background-color: rgba(0,0,0,0.6);"></div>
-  <div class="modal d-block formulario-modal" tabindex="-1" style="z-index: 1055;">
+  <div class="modal d-block formulario-modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="peticion-titulo" style="z-index: 1055;">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable support-request-dialog">
       <div class="modal-content rounded-4 border-0 shadow-lg support-request-content">
         <div class="modal-header bg-light border-0 px-4 py-3">
           <h5 id="peticion-titulo" class="fw-bold text-dark mb-0"><i class="fa-solid fa-headset me-2" style="color: #055A1C;"></i>Centro de Soporte</h5>
-          <button type="button" class="btn-close" aria-label="Cerrar Centro de Soporte" (click)="cerrarModalPeticion()"></button>
+          <button type="button" class="btn-close" aria-label="Cerrar Centro de Soporte" (click)="cerrarModalPeticion()" [disabled]="enviandoPeticion"></button>
         </div>
         <div class="modal-body p-4 text-start">
           <div class="mb-3">
@@ -657,20 +864,26 @@
           </div>
           <div class="mb-3">
             <label class="form-label fw-bold small text-secondary">TIPO DE AYUDA</label>
-            <select class="form-select bg-light" [(ngModel)]="nuevaPeticion.tipo">
+            <select class="form-select bg-light" [(ngModel)]="nuevaPeticion.tipo" [disabled]="enviandoPeticion">
               <option value="SOPORTE TÉCNICO">Soporte Técnico o Bug</option>
               <option value="OTRA PETICIÓN">Otras Peticiones</option>
             </select>
           </div>
           <div class="mb-3">
             <label class="form-label fw-bold small text-secondary">EXPLIQUE EL PROBLEMA</label>
-            <textarea class="form-control bg-light" rows="4" [(ngModel)]="nuevaPeticion.descripcion"></textarea>
+            <textarea class="form-control bg-light" rows="4" [(ngModel)]="nuevaPeticion.descripcion" maxlength="2000" [readOnly]="enviandoPeticion"></textarea>
           </div>
           <div class="mb-3 d-flex justify-content-center"><div id="recaptcha-soporte" class="formulario-captcha"></div></div>
         </div>
         <div class="modal-footer border-0 px-4 py-3 bg-light">
-          <button class="btn btn-outline-secondary rounded-pill px-4 fw-bold" (click)="cerrarModalPeticion()">Cancelar</button>
-          <button class="btn btn-success rounded-pill px-4 fw-bold" (click)="enviarPeticion()">Enviar Solicitud <i class="fa-solid fa-paper-plane ms-1"></i></button>
+          <button class="btn btn-outline-secondary rounded-pill px-4 fw-bold" (click)="cerrarModalPeticion()" [disabled]="enviandoPeticion">Cancelar</button>
+          <button class="btn btn-success rounded-pill px-4 fw-bold" (click)="enviarPeticion()" [disabled]="enviandoPeticion">
+          @if (enviandoPeticion) {
+            <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Enviando…
+          } @else {
+            Enviar Solicitud <i class="fa-solid fa-paper-plane ms-1"></i>
+          }
+        </button>
         </div>
       </div>
     </div>
@@ -722,7 +935,7 @@
             <label class="form-label fw-bold small text-secondary">ALCANCE DEL BLOQUEO</label>
             <select class="form-select" [(ngModel)]="bloqueoForm.idSede">
               <option [ngValue]="0">Todas las sedes (Bloqueo Global)</option>
-              @for (sede of sedes; track sede.idSede) {
+              @for (sede of sedesConfigurables; track sede.idSede) {
                 <option [ngValue]="sede.idSede">Solo en: {{ sede.nombre }}</option>
               }
             </select>
@@ -831,7 +1044,7 @@
                   <div class="col-md-4">
                     <select class="form-select form-select-sm" [(ngModel)]="idSedeBloqueoHistorial">
                       <option [ngValue]="0">Todas las sedes (Global)</option>
-                      @for (sede of sedes; track sede.idSede) {
+                      @for (sede of sedesConfigurables; track sede.idSede) {
                         <option [ngValue]="sede.idSede">Solo: {{ sede.nombre }}</option>
                       }
                     </select>
@@ -866,7 +1079,7 @@
                   </tr>
                 </thead>
                 <tbody>
-                  @for (c of historialIpActual.citas; track c.folio) {
+                  @for (c of vistaCitasIp.filas; track c.folio) {
                     <tr>
                       <td class="font-monospace fw-bold">{{ c.folio }}</td>
                       <td>{{ c.fechaHoraInicio | date:'dd/MM/yyyy HH:mm' }}</td>
@@ -896,6 +1109,9 @@
                 </tbody>
               </table>
             </div>
+            @let citasIpPagina = vistaCitasIp;
+            <rc-paginacion etiqueta="Páginas de citas de esta IP" [pagina]="citasIpPagina.pagina" [totalPaginas]="citasIpPagina.totalPaginas"
+                           (cambioPagina)="paginaCitasIp=$event"></rc-paginacion>
 
             @if (historialIpActual.historialBloqueos && historialIpActual.historialBloqueos.length > 0) {
               <h6 class="fw-bold text-dark mb-2">Historial de Bloqueos de esta IP</h6>
@@ -905,7 +1121,7 @@
                     <tr><th>Alcance</th><th>Motivo</th><th>Bloqueó</th><th>Inicio</th><th>Expira / Desbloqueo</th><th>Estado</th></tr>
                   </thead>
                   <tbody>
-                    @for (hb of historialIpActual.historialBloqueos; track hb.idBloqueo) {
+                    @for (hb of vistaBloqueosIp.filas; track hb.idBloqueo) {
                       <tr>
                         <td>{{ hb.sedeNombre }}</td>
                         <td>{{ hb.motivo }}</td>
@@ -927,6 +1143,9 @@
                   </tbody>
                 </table>
               </div>
+              @let bloqueosIpPagina = vistaBloqueosIp;
+              <rc-paginacion etiqueta="Páginas de bloqueos de esta IP" [pagina]="bloqueosIpPagina.pagina"
+                             [totalPaginas]="bloqueosIpPagina.totalPaginas" (cambioPagina)="paginaBloqueosIp=$event"></rc-paginacion>
             }
           }
         </div>

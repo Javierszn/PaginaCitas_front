@@ -5,7 +5,8 @@
       <h1 class="panel-welcome-name">{{ usuarioSesion?.nombreCompleto || usuarioSesion?.username || 'Usuario' }}</h1>
       <p class="panel-welcome-context"><i class="fa-solid fa-location-dot me-1" aria-hidden="true"></i>Panel de Control · {{ usuarioSesion?.sede }}</p>
     </div>
-    <div class="dashboard-actions d-flex align-items-center">
+    <div class="page-heading-actions dashboard-actions">
+      <button type="button" class="btn panel-action" rc-actualizar-panel></button>
 
       <!-- CAMPANITA DE NOTIFICACIONES TIPO APP -->
       <button class="btn position-relative notifications-action" type="button" (click)="abrirBandeja()" title="Ver notificaciones" aria-label="Ver notificaciones">
@@ -18,7 +19,7 @@
       </button>
 
       <button class="btn panel-action" type="button" (click)="abrirMiCuenta()"><i class="fa-solid fa-user-pen me-2"></i>Mi cuenta</button>
-      <button class="btn panel-action" type="button" (click)="abrirModalPeticion(false)">
+      <button class="btn panel-action" type="button" (click)="abrirModalPeticion()">
         <i class="fa-solid fa-circle-question me-2"></i>Solicitar Ayuda
       </button>
 
@@ -46,7 +47,7 @@
       <h6 class="fw-bold mb-4 text-dark">Gestión de Citas</h6>
       
       <div class="row g-3 align-items-end filtros-orden mb-1 p-3 rounded-3" style="background-color: #fafafa; border-left: 4px solid #055A1C;">
-            <rc-periodo [inicio]="fechaDashboard" [fin]="hasta" (limpiar)="textoBusquedaDashboard=filtroTramite=tipoFiltro='';filtroSedeDashboard=0" (cambio)="fechaDashboard=$event[0];hasta=$event[1];cargarCitasDashboard(1)"></rc-periodo>
+            <rc-periodo [inicio]="fechaDashboard" [fin]="hasta" (limpiar)="limpiarBusqueda()" (cambio)="fechaDashboard=$event[0];hasta=$event[1];cargarCitasDashboard(1)"></rc-periodo>
         @if (usuarioSesion?.rol === 'Super Administrador') {
           <div class="col-12 col-sm-6 col-md-2">
             <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">FILTRAR POR SEDE</label>
@@ -79,11 +80,11 @@
             }
           </select>
         </div>
-        <div class="col-12" [class.col-md-5]="usuarioSesion?.rol === 'Super Administrador'" [class.col-md-7]="usuarioSesion?.rol !== 'Super Administrador'">
+        <div class="col-12 col-lg-8">
           <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">BÚSQUEDA GLOBAL (FOLIO, NOMBRE O CURP)</label>
           <div class="d-flex align-items-center gap-2 filter-search-controls">
-            <input type="text" class="form-control" placeholder="Folio, nombre o CURP" aria-label="Folio, nombre o CURP" [(ngModel)]="textoBusquedaDashboard" (keyup.enter)="cargarCitasDashboard()">
-            <button class="btn btn-success fw-bold" (click)="cargarCitasDashboard()" [disabled]="cargandoCitasDashboard">
+            <input type="text" class="form-control" placeholder="Folio, nombre o CURP" aria-label="Folio, nombre o CURP" [(ngModel)]="textoBusquedaDashboard" (keyup.enter)="buscarCitas()">
+            <button class="btn btn-success fw-bold" (click)="buscarCitas()" [disabled]="cargandoCitasDashboard">
               @if (cargandoCitasDashboard) { <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span> Cargando... }
               @else { <i class="fa-solid fa-magnifying-glass"></i> Buscar }
             </button>
@@ -124,7 +125,16 @@
                   <span class="d-block fw-bold text-dark">{{ cita.hora }}</span>
                   <small class="text-muted">{{ cita.fechaStr }}</small>
                 </td>
-                <td><span class="text-secondary fw-semibold">{{ cita.folio }}</span></td>
+                <td>
+                  <div class="d-inline-flex flex-wrap align-items-center gap-1">
+                    <span class="text-secondary fw-semibold">{{ cita.folio }}</span>
+                    @if (cita.agendadaEnSede) {
+                      <i class="fa-solid fa-house text-success" title="Agendada en sede (Informes-Agendador)"
+                         role="img" aria-label="Agendada en sede"></i>
+                    }
+                    @if (cita.esCupoExtra) { <span class="badge text-bg-light border text-success">Extra</span> }
+                  </div>
+                </td>
                 
                 <td>
                   @if (cita.ciudadano && cita.ciudadano.trim() !== '') {
@@ -139,7 +149,12 @@
                 </td>
 
                 <td class="text-secondary">
-                  {{ cita.tramite }}<br>
+                  {{ cita.tramite }}
+                  @if (usuarioSesion?.rol === 'Super Administrador' && cita.sede) {
+                    <small class="d-block mt-1 fw-semibold text-success text-break">
+                      <i class="fa-solid fa-location-dot me-1" aria-hidden="true"></i>{{ cita.sede }}
+                    </small>
+                  }
                   @if (usuarioSesion?.rol === 'Super Administrador' && cita.ip) {
                       <small class="text-danger fw-bold d-block mt-1" style="font-size: 0.75rem;">
                         <i class="fa-solid fa-desktop me-1"></i> 
@@ -163,10 +178,14 @@
                   }
                 </td>
                 <td class="text-center">
-                  @if (cita.estatus === 'PROGRAMADA' || cita.estatus === 'REPROGRAMADA' || cita.estatus === 'PRESENCIAL_PENDIENTE') {
+                  @if (usuarioSesion?.rol === 'Super Administrador' && ['NO_ASISTIO', 'PROGRAMADA', 'REPROGRAMADA'].includes(cita.estatus)) {
+                    <button class="btn btn-sm btn-success fw-semibold" (click)="confirmarEstatusCita(cita, 'ATENDIDA')">
+                      <i class="fa-solid fa-check me-1" aria-hidden="true"></i> Marcar atendida
+                    </button>
+                  } @else if (cita.estatus === 'PROGRAMADA' || cita.estatus === 'REPROGRAMADA' || cita.estatus === 'PRESENCIAL_PENDIENTE') {
                     @if ((usuarioSesion?.rol === 'Informes' || usuarioSesion?.rol === 'Informes-Agendador')) {
                       <button class="btn btn-sm btn-primary me-2 fw-semibold" title="Confirmar llegada"
-                              (click)="actualizarEstatusCita(cita.folio, 'CONFIRMADA')">
+                              (click)="confirmarEstatusCita(cita, 'CONFIRMADA')">
                         <i class="fa-solid fa-thumbs-up me-1"></i> Confirmar llegada
                       </button>
                     } @else {
@@ -176,12 +195,12 @@
                     <span class="text-muted" style="font-size: 0.75rem;">Confirmada</span>
                   } @else if (cita.estatus === 'CONFIRMADA') {
                     <button class="btn btn-sm btn-success me-2 fw-semibold" title="Marcar Atendida"
-                            (click)="abrirConfirmacion('Completar Cita', '¿Está seguro de marcar la cita de ' + cita.ciudadano + ' como ATENDIDA?', () => actualizarEstatusCita(cita.folio, 'ATENDIDA'))">
-                      <i class="fa-solid fa-check me-1"></i> Atendida
+                            (click)="confirmarEstatusCita(cita, 'ATENDIDA')">
+                      <i class="fa-solid fa-check me-1" aria-hidden="true"></i> Marcar atendida
                     </button>
                     
                     <button class="btn btn-sm btn-institutional-critical fw-semibold" title="Marcar Inasistencia"
-                            (click)="abrirConfirmacion('Falta de Asistencia', '¿Está seguro de marcar que ' + cita.ciudadano + ' NO ASISTIÓ?', () => actualizarEstatusCita(cita.folio, 'NO_ASISTIO'))">
+                            (click)="confirmarEstatusCita(cita, 'NO_ASISTIO')">
                       <i class="fa-solid fa-xmark me-1"></i> Falta
                     </button>
                   } @else {
@@ -207,13 +226,8 @@
             }
           </tbody>
         </table>
-        @if (totalPaginasCitas > 1) {
-          <nav class="d-flex align-items-center justify-content-center flex-wrap gap-2" aria-label="Páginas de citas">
-            <button class="btn btn-outline-success" [disabled]="paginaActualCitas <= 1" (click)="cargarCitasDashboard(paginaActualCitas-1)">Anterior</button>
-            {{paginaActualCitas}} de {{totalPaginasCitas}}
-            <button class="btn btn-outline-success" [disabled]="paginaActualCitas >= totalPaginasCitas" (click)="cargarCitasDashboard(paginaActualCitas+1)">Siguiente</button>
-          </nav>
-        }
+        <rc-paginacion etiqueta="Páginas de citas" [pagina]="paginaActualCitas" [totalPaginas]="totalPaginasCitas"
+                       (cambioPagina)="cargarCitasDashboard($event)"></rc-paginacion>
       </div>
     </div>
   </div>
@@ -301,7 +315,7 @@
       
       <div class="modal-header bg-light border-0 px-4 py-3">
         <h5 id="peticion-titulo" class="fw-bold text-dark mb-0"><i class="fa-solid fa-headset me-2" style="color: #055A1C;"></i>Centro de Soporte</h5>
-        <button type="button" class="btn-close" aria-label="Cerrar Centro de Soporte" (click)="cerrarModalPeticion()"></button>
+        <button type="button" class="btn-close" aria-label="Cerrar Centro de Soporte" (click)="cerrarModalPeticion()" [disabled]="enviandoPeticion"></button>
       </div>
       
       <div class="modal-body p-4 text-start">
@@ -309,21 +323,12 @@
         
         <div class="mb-3">
           <label class="form-label fw-bold small text-secondary">SU USUARIO O NOMBRE COMPLETO</label>
-          @if (peticionDesdeLogin) {
-            <select class="form-select bg-light" [(ngModel)]="nuevaPeticion.username">
-              <option value="" disabled selected>Elija su cuenta...</option>
-              @for (u of usuariosSoporte; track u.username) {
-                <option [value]="u.username">{{ u.nombreCompleto }} ({{ u.username }})</option>
-              }
-            </select>
-          } @else {
             <input type="text" class="form-control" [value]="usuarioSesion?.nombreCompleto + ' (' + usuarioSesion?.username + ')'" readonly style="background-color: #e9ecef; cursor: not-allowed;">
-          }
         </div>
 
         <div class="mb-3">
           <label class="form-label fw-bold small text-secondary">TIPO DE AYUDA</label>
-          <select class="form-select bg-light" [(ngModel)]="nuevaPeticion.tipo">
+          <select class="form-select bg-light" [(ngModel)]="nuevaPeticion.tipo" [disabled]="enviandoPeticion">
             <option value="SOPORTE TÉCNICO">Soporte Técnico o Bug</option>
             <option value="OTRA PETICIÓN">Otras Peticiones</option>
           </select>
@@ -331,7 +336,7 @@
 
         <div class="mb-3">
           <label class="form-label fw-bold small text-secondary">EXPLIQUE EL PROBLEMA</label>
-          <textarea class="form-control bg-light support-request-description" rows="4" [(ngModel)]="nuevaPeticion.descripcion" placeholder="Describa a detalle qué es lo que necesita..."></textarea>
+          <textarea class="form-control bg-light support-request-description" rows="4" [(ngModel)]="nuevaPeticion.descripcion" maxlength="2000" [readOnly]="enviandoPeticion" placeholder="Describa a detalle qué es lo que necesita..."></textarea>
         </div>
 
         
@@ -343,8 +348,14 @@
       </div>
 
       <div class="modal-footer border-0 px-4 py-3 bg-light">
-        <button class="btn btn-outline-secondary rounded-pill px-4 fw-bold" (click)="cerrarModalPeticion()">Cancelar</button>
-        <button class="btn btn-success rounded-pill px-4 fw-bold" (click)="enviarPeticion()">Enviar Solicitud <i class="fa-solid fa-paper-plane ms-1"></i></button>
+        <button class="btn btn-outline-secondary rounded-pill px-4 fw-bold" (click)="cerrarModalPeticion()" [disabled]="enviandoPeticion">Cancelar</button>
+        <button class="btn btn-success rounded-pill px-4 fw-bold" (click)="enviarPeticion()" [disabled]="enviandoPeticion">
+          @if (enviandoPeticion) {
+            <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Enviando…
+          } @else {
+            Enviar Solicitud <i class="fa-solid fa-paper-plane ms-1"></i>
+          }
+        </button>
       </div>
     </div>
   </div>

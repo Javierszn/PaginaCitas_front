@@ -1,0 +1,142 @@
+<section class="card shadow-sm border-0 rounded-4 bg-white" aria-labelledby="oficialias-titulo">
+  <div class="card-header bg-white p-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <h6 id="oficialias-titulo" class="fw-bold mb-0 text-dark">
+      <i class="fa-solid fa-building me-2 text-success" aria-hidden="true"></i>Oficialías / Sedes
+    </h6>
+    <button type="button" class="btn btn-sm btn-success fw-bold" [disabled]="cargando()"
+            (click)="abrirFormulario(formularioOficialia)">
+      <i class="fa-solid fa-plus me-1" aria-hidden="true"></i>Nueva oficialía
+    </button>
+  </div>
+
+  <div class="card-body p-4">
+    @if (falloCarga()) {
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="text-danger" role="status">No se pudieron cargar las oficialías.</span>
+        <button type="button" class="btn btn-sm btn-success" (click)="cargar()">Reintentar</button>
+      </div>
+    } @else if (cargando()) {
+      <p class="small text-body-secondary mb-0" role="status">Cargando oficialías…</p>
+    } @else if (!lista().length) {
+      <p class="small text-body-secondary mb-0">No hay oficialías registradas.</p>
+    }
+
+    @if (lista().length) {
+      <div class="table-responsive">
+        <table class="table table-sm align-middle small oficina-tabla mb-0" aria-label="Listado de oficialías">
+          <thead class="text-secondary">
+            <tr><th scope="col">Sede</th><th scope="col">Contacto</th><th scope="col">Horario base</th>
+                <th scope="col">Estado</th><th scope="col">Acciones</th></tr>
+          </thead>
+          <tbody>
+            @for (sede of vista().filas; track sede.idSede) {
+              <tr>
+                <td data-etiqueta="Sede">
+                  <span class="fw-bold d-block">{{ sede.nombre }}</span>
+                  <span class="text-body-secondary d-block">{{ sede.municipio }} · {{ sede.esOficinaEnlace ? 'Oficina Enlace' : 'Sede Central' }}</span>
+                </td>
+                <td data-etiqueta="Contacto">
+                  <span class="d-block">{{ sede.direccion || 'Sin domicilio' }}</span>
+                  <span class="text-body-secondary">{{ sede.telefono || 'Sin teléfono' }}</span>
+                </td>
+                <td data-etiqueta="Horario base">
+                  @for (hora of sede.horarios; track hora.diaSemana) {
+                    <span class="oficina-hora d-block">{{ nombresDias[hora.diaSemana] }} {{ hora.horaApertura.slice(0, 5) }}–{{ hora.horaCierre.slice(0, 5) }}</span>
+                  } @empty {
+                    <span class="text-body-secondary">Sin horario</span>
+                  }
+                </td>
+                <td data-etiqueta="Estado">
+                  <span class="badge" [class.bg-success]="sede.activa" [class.bg-secondary]="!sede.activa">
+                    {{ sede.activa ? 'Activa' : 'Deshabilitada' }}
+                  </span>
+                </td>
+                <td data-etiqueta="Acciones">
+                  <div class="d-flex flex-wrap gap-1">
+                    <button type="button" class="btn btn-sm btn-outline-success"
+                            [attr.aria-label]="'Editar ' + sede.nombre"
+                            (click)="abrirFormulario(formularioOficialia, sede)">
+                      <i class="fa-solid fa-pencil me-1" aria-hidden="true"></i>Editar
+                    </button>
+                    <button type="button" class="btn btn-sm" [class.btn-outline-danger]="sede.activa"
+                            [class.btn-outline-success]="!sede.activa" [disabled]="sedeEnRevision() !== null"
+                            [attr.aria-label]="(sede.activa ? 'Deshabilitar ' : 'Habilitar ') + sede.nombre"
+                            (click)="confirmarEstado(sede)">
+                      {{ sede.activa ? 'Deshabilitar' : 'Habilitar' }}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <rc-paginacion etiqueta="Páginas de oficialías" [pagina]="vista().pagina" [totalPaginas]="vista().totalPaginas"
+                     (cambioPagina)="pagina.set($event)"></rc-paginacion>
+    }
+  </div>
+
+  <dialog #formularioOficialia class="oficina-dialogo border-0 rounded-4 shadow p-4" aria-labelledby="formulario-oficialia-titulo"
+          (cancel)="cerrarConEscape($event)">
+    <form (ngSubmit)="guardar(formularioOficialia)">
+      <h5 id="formulario-oficialia-titulo" class="fw-bold mb-3">{{ edicion === null ? 'Nueva oficialía' : 'Editar oficialía' }}</h5>
+      <div class="row g-3">
+        <div class="col-sm-7">
+          <label for="oficialia-nombre" class="form-label small fw-bold">Nombre</label>
+          <input id="oficialia-nombre" class="form-control" name="nombre" required [attr.maxlength]="datos.esOficinaEnlace ? 85 : 100"
+                 [(ngModel)]="datos.nombre" autocomplete="off">
+        </div>
+        <div class="col-sm-5">
+          <label for="oficialia-tipo" class="form-label small fw-bold">Tipo de sede</label>
+          <select id="oficialia-tipo" class="form-select" name="tipo" [(ngModel)]="datos.esOficinaEnlace">
+            <option [ngValue]="true">Oficina Enlace</option>
+            <option [ngValue]="false">Sede Central</option>
+          </select>
+        </div>
+        <div class="col-sm-7">
+          <label for="oficialia-municipio" class="form-label small fw-bold">Municipio</label>
+          <input id="oficialia-municipio" class="form-control" name="municipio" required maxlength="50" [(ngModel)]="datos.municipio">
+        </div>
+        <div class="col-sm-5">
+          <label for="oficialia-telefono" class="form-label small fw-bold">Teléfono (opcional)</label>
+          <input type="tel" id="oficialia-telefono" class="form-control" name="telefono" maxlength="50" [(ngModel)]="datos.telefono">
+        </div>
+        <div class="col-12">
+          <label for="oficialia-domicilio" class="form-label small fw-bold">Domicilio</label>
+          <input id="oficialia-domicilio" class="form-control" name="domicilio" required maxlength="255" [(ngModel)]="datos.direccion">
+        </div>
+      </div>
+      <fieldset class="mt-3 border-top pt-2">
+        <legend class="float-none w-auto pe-2 small fw-bold mb-1">Horario base</legend>
+        <p class="small text-body-secondary mb-2">La agenda de citas abre de lunes a viernes.</p>
+        <div class="oficina-horarios small">
+          <span class="fw-bold">Día de atención</span>
+          <span class="fw-bold">Apertura</span>
+          <span class="fw-bold">Cierre</span>
+          @for (dia of dias; track dia.diaSemana) {
+            <label class="form-check mb-0 d-flex align-items-center gap-2">
+              <input type="checkbox" class="form-check-input mt-0" [name]="'abierto' + dia.diaSemana" [(ngModel)]="dia.abierto">
+              <span>{{ nombresDias[dia.diaSemana] }}</span>
+            </label>
+            <input type="time" class="form-control form-control-sm" [name]="'apertura' + dia.diaSemana"
+                   [attr.aria-label]="'Apertura de ' + nombresDias[dia.diaSemana]" [disabled]="!dia.abierto"
+                   [(ngModel)]="dia.horaApertura">
+            <input type="time" class="form-control form-control-sm" [name]="'cierre' + dia.diaSemana"
+                   [attr.aria-label]="'Cierre de ' + nombresDias[dia.diaSemana]" [disabled]="!dia.abierto"
+                   [(ngModel)]="dia.horaCierre">
+          }
+        </div>
+      </fieldset>
+      @if (errorFormulario()) {
+        <p class="small text-danger mt-3 mb-0" role="alert">{{ errorFormulario() }}</p>
+      }
+      <div class="mt-4 d-flex flex-wrap justify-content-end gap-2">
+        <button type="button" class="btn btn-outline-secondary" [disabled]="guardando()"
+                (click)="formularioOficialia.close()">Cancelar</button>
+        <button type="submit" class="btn btn-success fw-bold" [disabled]="guardando()">
+          {{ guardando() ? 'Guardando…' : 'Guardar oficialía' }}
+        </button>
+      </div>
+    </form>
+  </dialog>
+</section>

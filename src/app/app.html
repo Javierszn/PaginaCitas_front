@@ -13,8 +13,8 @@
         <img class="institutional-header-logo" src="images/logo-header-registro-civil.jpeg" alt="Gobierno del Estado de San Luis Potosí · Dirección del Registro Civil" (click)="regresarPaso1()" title="Ir al Inicio de Citas">
       </div>
       
-      <button class="btn rounded-pill fw-semibold px-4" style="color: #232323; border: 1px solid #232323; background: transparent; font-size: 0.85rem;" (click)="irABuscarCita()">
-        <i class="fa-solid fa-magnifying-glass me-2"></i> Consultar Cita
+      <button type="button" class="btn rounded-pill fw-semibold px-4" style="color: #232323; border: 1px solid #232323; background: transparent; font-size: 0.85rem;" (click)="irABuscarCita()">
+        <i class="fa-solid fa-magnifying-glass me-2" aria-hidden="true"></i> Consultar Cita
       </button>
     </div>
   </header>
@@ -28,6 +28,10 @@
       <div class="modal d-block text-center" tabindex="-1" style="z-index: 9995; margin-top: 15vh;">
         <div class="modal-dialog modal-dialog-centered" style="max-width: 400px;">
           <div class="modal-content rounded-4 border-0 shadow-lg" style="animation: dropIn 0.3s ease;">
+            @if (alertaTipo === 'confirmacion') {
+              <rc-confirmacion-accion [titulo]="alertaTitulo" [mensaje]="alertaMensaje"
+                                      (cancelar)="cerrarAlerta()" (confirmar)="ejecutarConfirmacion()"></rc-confirmacion-accion>
+            } @else {
             <div class="modal-body p-5">
               <div class="mb-4">
                 @if (alertaIcono === 'success') {
@@ -55,15 +59,11 @@
                   <button class="btn btn-light rounded-pill px-4 py-2 fw-bold" style="font-size: 0.85rem;" (click)="cerrarAlerta()">Cancelar</button>
                   <button class="btn btn-success rounded-pill px-4 py-2 fw-bold shadow-sm" style="font-size: 0.85rem;" (click)="ejecutarConfirmacion()">Guardar</button>
                 </div>
-              } @else if (alertaTipo === 'confirmacion') {
-                <div class="d-flex justify-content-center gap-2">
-                  <button class="btn btn-light rounded-pill px-4 py-2 fw-bold" style="font-size: 0.85rem;" (click)="cerrarAlerta()">Cancelar</button>
-                  <button class="btn btn-institutional-critical rounded-pill px-4 py-2 fw-bold shadow-sm" (click)="ejecutarConfirmacion()">Sí, Estoy Seguro</button>
-                </div>
               } @else {
                 <button class="btn btn-success rounded-pill px-5 py-2 fw-bold w-100 shadow-sm" style="font-size: 0.9rem;" (click)="cerrarAlerta()">Aceptar</button>
               }
             </div>
+            }
           </div>
         </div>
       </div>
@@ -81,10 +81,10 @@
           <img src="https://d3dac9gdq8t83x.cloudfront.net/media/static/images/hor-blanco.png" alt="Gobierno del Estado SLP" class="img-fluid" style="max-height: 4.4rem; object-fit: contain; cursor: pointer;" (click)="regresarPaso1()" title="Ir al Inicio de Citas">
           <ul class="list mt-4" style="font-size: 0.9rem;">
              <li style="font-weight: bold;">
-                 <i class="fa-solid fa-calendar-days me-2"></i>Fecha de Actualización: 17/02/2026
+                 <i class="fa-solid fa-calendar-days me-2"></i>Fecha de Actualización: 07/12/2026
              </li>
              <li style="font-weight: bold;">
-                 <a href="#"><i class="fa-solid fa-circle-question me-2"></i>Preguntas Frecuentes</a>
+                 <a href="https://registrocivil.slp.gob.mx/faq/" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-circle-question me-2"></i>Preguntas Frecuentes</a>
              </li>
           </ul>
         </div>

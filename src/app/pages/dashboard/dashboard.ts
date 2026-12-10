@@ -1,3 +1,4 @@
+import { ActualizarPanelComponent } from '../../actualizar-panel';
 import {PdfComponent,PeriodoComponent} from '../../periodo';
 import { coincide, enPeriodo, periodo, todasLasPaginas } from '../../filtros';
 import { Component, inject, OnInit, ChangeDetectorRef } from '@angular/core';
@@ -8,15 +9,18 @@ import { ApiService } from '../../api.service';
 import { AlertService } from '../../alert.service'; // NUEVO MENSAJERO
 import { environment } from '../../../environments/environment';
 import { PHONE_COUNTRY_CODES, formatPhoneForApi, maxNationalPhoneDigits, parsePhoneForEditor } from '../../phone-utils';
-import { ordenarSedesParaMostrar } from '../../sede-utils';
+import { ID_OTROS_ESTADOS, ordenarSedesParaMostrar } from '../../sede-utils';
+import { PaginacionComponent } from '../../paginacion';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 declare var grecaptcha: any;
 
+type EstatusPorConfirmar = 'CONFIRMADA' | 'ATENDIDA' | 'NO_ASISTIO';
+
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [PdfComponent,PeriodoComponent, CommonModule, FormsModule, RouterModule],
+  imports: [ActualizarPanelComponent, PdfComponent, PeriodoComponent, PaginacionComponent, CommonModule, FormsModule, RouterModule],
   templateUrl: './dashboard.html',
   styleUrls: ['./dashboard.css']
 })
@@ -38,6 +42,7 @@ export class DashboardComponent implements OnInit {
   hasta = this.fechaDashboard;
   incluirPendientes = false;
   textoBusquedaDashboard: string = '';
+  private busquedaAplicada = '';
   cargandoCitasDashboard: boolean = false;
   paginaActualCitas: number = 1;
   totalPaginasCitas: number = 1;
@@ -52,10 +57,8 @@ export class DashboardComponent implements OnInit {
     return this.misPeticiones.filter(p => enPeriodo(p.fecha,this.avisoDesde,this.avisoHasta)
       && coincide(this.avisoTexto,p.tipo,p.descripcion,p.respuesta,p.estatus));
   }
-  nuevaPeticion = { username: '', tipo: 'SOPORTE TÉCNICO', descripcion: '' };
+  nuevaPeticion = { tipo: 'SOPORTE TÉCNICO', descripcion: '' };
   
-  peticionDesdeLogin: boolean = false;
-  usuariosSoporte: any[] = [];
   mostrarMiCuenta = false;
   guardandoPerfil = false;
   correoPerfil = '';
@@ -95,7 +98,7 @@ export class DashboardComponent implements OnInit {
       }, 5000);
 
       if (this.usuarioSesion.rol === 'Super Administrador') {
-        this.api.getSedes().subscribe({ next: (sedes: any) => { this.sedes = ordenarSedesParaMostrar(sedes); this.filtroSedeDashboard = 0; this.cdr.detectChanges(); } });
+        this.api.getSedes().subscribe({ next: (sedes: any) => { this.sedes = ordenarSedesParaMostrar(sedes).filter(sede => sede.idSede !== ID_OTROS_ESTADOS); this.filtroSedeDashboard = 0; this.cdr.detectChanges(); } });
       }
       this.refrescarNotificaciones();
     } else {
@@ -172,9 +175,9 @@ export class DashboardComponent implements OnInit {
     }); 
   }
 
-  parametros(pagina: number,a=this.fechaDashboard,b=this.hasta) {
-    return '?pagina=' + pagina + '&registrosPorPagina=50' + periodo(a,b)
-      + '&busqueda=' + encodeURIComponent(this.textoBusquedaDashboard.trim())
+  parametros(pagina: number,a=this.fechaDashboard,b=this.hasta,registrosPorPagina=15) {
+    return '?pagina=' + pagina + '&registrosPorPagina=' + registrosPorPagina + periodo(a,b)
+      + '&busqueda=' + encodeURIComponent(this.busquedaAplicada)
       + '&estatus=' + this.tipoFiltro + '&tramite=' + encodeURIComponent(this.filtroTramite);
   }
 
@@ -184,29 +187,45 @@ export class DashboardComponent implements OnInit {
     this.cdr.detectChanges();
   }
 
-  limpiarBusqueda() { this.textoBusquedaDashboard = ''; this.filtroTramite = this.tipoFiltro = ''; this.fechaDashboard = this.hasta = ''; this.cargarCitasDashboard(1); }
+  buscarCitas() {
+    this.busquedaAplicada = this.textoBusquedaDashboard.trim();
+    this.cargarCitasDashboard(1);
+  }
 
-  actualizarEstatusCita(folio: string, nuevoEstatus: string) { 
+  limpiarBusqueda() {
+    this.textoBusquedaDashboard = this.busquedaAplicada = this.filtroTramite = this.tipoFiltro = '';
+    this.filtroSedeDashboard = 0;
+  }
+
+  confirmarEstatusCita(cita: { folio: string; ciudadano?: string | null }, estatus: EstatusPorConfirmar) {
+    const nombre = cita.ciudadano?.trim() || 'la persona sin nombre registrado';
+    const referencia = `${nombre} (folio ${cita.folio})`;
+    const mensajes = {
+      CONFIRMADA: { titulo: 'Confirmar llegada', mensaje: `¿Confirmas la llegada de ${referencia}?` },
+      ATENDIDA: { titulo: 'Marcar cita atendida', mensaje: `¿Deseas marcar como ATENDIDA la cita de ${referencia}?` },
+      NO_ASISTIO: { titulo: 'Falta de Asistencia', mensaje: `¿Deseas marcar como NO ASISTIÓ la cita de ${referencia}? Esto aplicará una penalización de 1 semana.` }
+    };
+    const { titulo, mensaje } = mensajes[estatus];
+    this.alertService.mostrarConfirmacion(titulo, mensaje, () => this.actualizarEstatusCita(cita.folio, estatus));
+  }
+
+  private actualizarEstatusCita(folio: string, nuevoEstatus: EstatusPorConfirmar) {
     this.api.actualizarEstatusCita(folio, { nuevoEstatus: nuevoEstatus, idUsuarioInterno: this.usuarioSesion.idUsuario }).subscribe({ 
       next: (res: any) => { 
         this.alertService.mostrarAlerta('Éxito', res.mensaje, 'success'); 
         this.cargarCitasDashboard(this.paginaActualCitas); 
       }, 
-      error: () => this.alertService.mostrarAlerta('Error', 'Error al actualizar estatus.', 'error') 
+      error: err => this.alertService.mostrarAlerta('Error', err.error?.mensaje || 'Error al actualizar estatus.', 'error')
     }); 
   }
   
-  abrirConfirmacion(titulo: string, msj: string, accion: any) { 
-    this.alertService.mostrarConfirmacion(titulo, msj, () => { accion(); });
-  }
-
   irABitacora() { this.router.navigate(['/admin/bitacora']); } 
   irASuperAdmin() { this.router.navigate(['/admin/super']); } 
 
   exportarPDF([a,b]:string[]) {
     const tituloReporte='Reporte de Citas';
     const sede = this.usuarioSesion.rol === 'Super Administrador' ? this.filtroSedeDashboard : this.usuarioSesion.idSede;
-    const filtros = this.parametros(1,a,b).slice('?pagina=1'.length);
+    const filtros = this.parametros(1,a,b,50).slice('?pagina=1'.length);
     todasLasPaginas(p => this.api.getCitasPorSede(sede, '?pagina=' + p + filtros)).subscribe({
       next: filas => filas.length ? this.imprimir(filas, tituloReporte,a,b)
         : this.alertService.mostrarAlerta('Sin resultados', 'No hay citas para los filtros seleccionados.', 'warning'),
@@ -289,61 +308,65 @@ export class DashboardComponent implements OnInit {
   cerrarBandeja() { this.mostrarBandeja = false; this.cdr.detectChanges(); }
 
   private widgetSoporte: number | null = null;
+  enviandoPeticion = false;
 
-  abrirModalPeticion(desdeLogin: boolean) {
-    this.peticionDesdeLogin = desdeLogin;
-    this.nuevaPeticion.username = this.usuarioSesion?.username || '';
+  abrirModalPeticion() {
     this.mostrarModalPeticion = true;
-
-    // MAGIA: Le damos 100ms a Angular para que termine de abrir el modal en pantalla
     setTimeout(() => {
-      if (typeof grecaptcha !== 'undefined') {
-        const elemento = document.getElementById('recaptcha-soporte');
-        
-        // Verificamos que el div exista y esté vacío para no dibujarlo doble
-      // Verificamos que el div exista y esté vacío para no dibujarlo doble
-        if (elemento && elemento.innerHTML === '') {
-          this.widgetSoporte = grecaptcha.render(elemento, {
-            sitekey: environment.recaptchaSiteKey,
-            size: (elemento.closest('.modal-body')?.clientWidth ?? 0) < 355 ? 'compact' : 'normal'
-          });
-        }
+      const elemento = document.getElementById('recaptcha-soporte');
+      if (typeof grecaptcha !== 'undefined' && elemento && !elemento.hasChildNodes()) {
+        this.widgetSoporte = grecaptcha.render(elemento, {
+          sitekey: environment.recaptchaSiteKey,
+          size: (elemento.closest('.modal-body')?.clientWidth ?? 0) < 355 ? 'compact' : 'normal'
+        });
       }
     }, 100);
   }
+
   cerrarModalPeticion() {
+    if (this.enviandoPeticion) return;
     this.widgetSoporte = null;
     this.mostrarModalPeticion = false;
-    this.nuevaPeticion = { username: '', tipo: 'SOPORTE TÉCNICO', descripcion: '' };
+    this.nuevaPeticion = { tipo: 'SOPORTE TÉCNICO', descripcion: '' };
     this.cdr.detectChanges();
   }
 
- enviarPeticion() {
-    // 1. Extraemos el token del widget de Google
+  enviarPeticion() {
+    if (this.enviandoPeticion) return;
+
+    const descripcion = this.nuevaPeticion.descripcion.trim();
+    if (!descripcion) {
+      this.alertService.mostrarAlerta('Atención', 'Describe tu petición antes de enviarla.', 'warning');
+      return;
+    }
+
     const token = typeof grecaptcha !== 'undefined' && this.widgetSoporte !== null
       ? grecaptcha.getResponse(this.widgetSoporte) : null;
-    
     if (!token) {
-      this.alertService.mostrarAlerta('Atención', 'Por favor, marque la casilla de seguridad reCAPTCHA.', 'warning');
+      this.alertService.mostrarAlerta('Atención', 'Marca la casilla de seguridad reCAPTCHA.', 'warning');
       return;
     }
 
-    if (!this.nuevaPeticion.username || !this.nuevaPeticion.descripcion) {
-      this.alertService.mostrarAlerta('Atención', 'Debe llenar todos los campos de la petición.', 'warning');
-      return;
-    }
-
-    // 2. Enviamos los 2 parámetros requeridos
-    this.api.enviarPeticion(this.nuevaPeticion, token).subscribe({
-      next: (res: any) => {
+    this.enviandoPeticion = true;
+    this.api.enviarPeticion({ tipo: this.nuevaPeticion.tipo, descripcion }, token).subscribe({
+      next: res => {
+        this.enviandoPeticion = false;
         this.cerrarModalPeticion();
-        this.alertService.mostrarAlerta('Éxito', res.mensaje || 'Su petición ha sido enviada.', 'success');
+        this.alertService.mostrarAlerta('Petición enviada', res.mensaje, 'success');
       },
-      error: (err: any) => {
-        const msj = err.error?.mensaje || 'No se pudo enviar la petición.';
-        this.alertService.mostrarAlerta('Error', msj, 'error');
-        if (typeof grecaptcha !== 'undefined' && this.widgetSoporte !== null) grecaptcha.reset(this.widgetSoporte); 
+      error: err => {
+        this.enviandoPeticion = false;
+        if (err.status === 409) {
+          this.cerrarModalPeticion();
+          this.alertService.mostrarAlerta('Petición pendiente', err.error?.mensaje || 'Espera a que se resuelva tu petición anterior.', 'warning');
+          return;
+        }
+        if (typeof grecaptcha !== 'undefined' && this.widgetSoporte !== null) grecaptcha.reset(this.widgetSoporte);
+        this.alertService.mostrarAlerta('Error', err.error?.mensaje || 'No se pudo enviar la petición.', 'error');
+        this.cdr.detectChanges();
       }
     });
   }
+
+
 }

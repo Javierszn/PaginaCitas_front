@@ -1,3 +1,4 @@
+import { ActualizarPanelComponent } from '../../actualizar-panel';
 import {PeriodoComponent} from '../../periodo';
 import { coincide, enPeriodo } from '../../filtros';
 import { Component, inject, OnInit, OnDestroy, ChangeDetectorRef } from '@angular/core';
@@ -11,7 +12,7 @@ import { AlertService } from '../../alert.service'; // <--- NUESTRO MENSAJERO
 @Component({
   selector: 'app-soporte',
   standalone: true,
-  imports: [PeriodoComponent, CommonModule, FormsModule, RouterModule],
+  imports: [ActualizarPanelComponent, PeriodoComponent, CommonModule, FormsModule, RouterModule],
   templateUrl: './soporte.html',
   styleUrls: ['./soporte.css']
 })
@@ -48,7 +49,7 @@ export class SoporteComponent implements OnInit, OnDestroy {
   get visibles() {
     return this.peticionesSistema.filter(p => enPeriodo(p.fecha,this.petDesde,this.petHasta)
       && (!this.estado || p.estatus === this.estado)
-      && coincide(this.buscar,p.nombreCompleto,p.username,p.tipo,p.descripcion,p.respuesta,p.idPeticion));
+      && coincide(this.buscar,p.nombreCompleto,p.username,p.tipo,p.descripcion,p.respuesta,p.idPeticion,p.rolActual));
   }
   actualizarPeriodo([desde, hasta]: string[]) {
     this.petDesde = desde;

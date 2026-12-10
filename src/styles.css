@@ -37,6 +37,65 @@ body, h1, h2, h3, h4, h5, h6, p, a, button, input, select, label, small, strong,
     color: #ffffff !important;
 }
 
+.page-heading-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: .55rem;
+}
+
+.panel-action,
+.logout-action {
+    display: inline-flex;
+    min-height: 42px;
+    align-items: center;
+    justify-content: center;
+    gap: .15rem;
+    padding: .55rem .8rem;
+    border-radius: .65rem;
+    font-size: .84rem;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+
+.panel-action {
+    border: 1px solid #b9cfbd;
+    background: #fff;
+    color: #055A1C;
+}
+
+.panel-action:hover {
+    border-color: #055A1C;
+    background: #f2f7f3;
+    color: #044a17;
+}
+
+.page-heading-actions button:focus-visible {
+    outline: 3px solid rgba(138, 191, 63, .55);
+    outline-offset: 2px;
+}
+
+@media (max-width: 767.98px) {
+    .page-heading-actions {
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    .page-heading-actions > .panel-action,
+    .page-heading-actions > .logout-action {
+        flex: 1 1 auto;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .panel-action,
+    .logout-action {
+        transition: none;
+    }
+}
+
 /* Semántica de acciones dentro de la paleta oficial ya existente. */
 .btn-institutional-critical {
     background-color: #E60064 !important;
@@ -458,15 +517,52 @@ body, h1, h2, h3, h4, h5, h6, p, a, button, input, select, label, small, strong,
 .volver-registro.btn {width:auto!important;height:auto!important;min-height:44px;gap:.5rem;font-size:.84rem}
 .subir-pagina {position:fixed;bottom:1.2rem;right:1rem;z-index:1025;width:46px;height:46px;border:0;border-radius:50%;background:#075b29;color:white;box-shadow:0 3px 12px #0003}
 .agenda-lista {display:grid;gap:1rem}
-.agenda-fila {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;gap:1rem;padding:1rem;border:1px solid #d7e4dc;border-radius:12px}
-.agenda-fila legend {float:none;width:auto;font-size:.95rem;font-weight:700;padding:0 .4rem;color:#075b29}
+.agenda-categoria { border: 1px solid #d7e4dc; border-radius: 12px; }
+.agenda-categoria > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .85rem 1rem;
+    border-radius: inherit;
+    list-style: none;
+    cursor: pointer;
+    color: #055a1c;
+}
+.agenda-categoria > summary::-webkit-details-marker { display: none; }
+.agenda-categoria > summary:is(:hover, :focus-visible) { background: #f1f7f2; }
+.agenda-resumen { display: grid; justify-items: start; gap: .25rem; min-width: 0; }
+.agenda-categoria[open] > summary .agenda-chevron { transform: rotate(180deg); }
+.agenda-categoria > :is(.agenda-fila, .agenda-contenido) {
+    min-width: 0;
+    padding: 1rem;
+    border: 0;
+    border-top: 1px solid #d7e4dc;
+}
+.agenda-fila { display: grid; gap: 1rem; }
 .agenda-fila label {min-width:0;font-size:.85rem;font-weight:600}
 .agenda-fila input,.agenda-fila select {margin-top:.35rem;min-height:42px}
 .agenda-fila input[type=checkbox] {min-height:0;width:20px;height:20px;vertical-align:middle}
-.agenda-acciones {grid-column:1/-1;display:flex;gap:.7rem;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.agenda-acciones {display:flex;gap:.7rem;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.agenda-datos, .agenda-configuracion-horaria, .agenda-par-horas, .agenda-hora-puntual {
+    display: grid;
+    align-items: start;
+    gap: .75rem;
+}
+.agenda-datos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.agenda-configuracion-horaria { grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1.15fr); }
+.agenda-par-horas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.agenda-hora-puntual { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.agenda-hora-puntual button { min-height: 42px; }
+.agenda-configuracion-horaria input[type=time] { min-width: 0; }
+@media (max-width: 850px) {
+    .agenda-datos, .agenda-configuracion-horaria { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 575.98px) {
+    .agenda-configuracion-horaria { grid-template-columns: minmax(0, 1fr); }
+}
 :is(app-super-admin,app-dashboard,app-bitacora,app-soporte) .table-responsive {max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
 @media(max-width:850px){
- .agenda-fila {grid-template-columns:repeat(2,minmax(0,1fr))}
  app-root header.sticky-top>.container {flex-wrap:wrap;gap:.5rem;justify-content:center!important}
  app-root header.sticky-top>.container>div {max-width:100%;min-width:0}
  app-root header.sticky-top .institutional-header-logo {max-width:48%!important;height:auto!important}
@@ -477,7 +573,6 @@ body, h1, h2, h3, h4, h5, h6, p, a, button, input, select, label, small, strong,
  :is(app-super-admin,app-dashboard,app-bitacora,app-soporte) .modal-body {overflow:auto;max-height:70vh}
 }
 @media(max-width:480px){
- .agenda-fila {grid-template-columns:1fr}
  .agenda-acciones>* {width:100%}
  .volver-registro.btn {padding:.35rem;font-size:.75rem}
 }

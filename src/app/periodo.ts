@@ -2,8 +2,10 @@ import {Component,Input,Output,EventEmitter} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 @Component({selector:'rc-periodo',standalone:true,imports:[FormsModule],styles:[`
 :host{display:block;width:100%;margin-bottom:.7rem}
+:host(.periodo-en-barra){margin-bottom:0}
 section{display:flex;gap:.7rem;align-items:end;flex-wrap:wrap}
 label{font-size:.8rem;font-weight:600;flex:1 1 145px;max-width:240px}
+:host(.periodo-en-barra) label{flex-basis:120px;max-width:175px;min-width:0}
 input,select{margin-top:.3rem;min-height:40px}
 `],template:`
 <section>
@@ -15,7 +17,9 @@ input,select{margin-top:.3rem;min-height:40px}
 <button class="btn btn-success" [disabled]="!a||!b||a>b" (click)="emitir()">Aplicar intervalo</button>
 @if(a&&b&&a>b){<small class="text-danger">El final debe ser igual o posterior al inicio.</small>}
 }
+<ng-content select="[periodo-filtro]"></ng-content>
 <button class="btn btn-success fw-bold" (click)="modo='Todas las fechas';dia=a=b='';limpiar.emit();emitir()">Limpiar filtros</button>
+<ng-content select="[periodo-accion]"></ng-content>
 </section>
 @if(modo==='Intervalo' && (a!==inicio || b!==fin)){<small>Aplica el intervalo para actualizar los resultados.</small>}
 `})

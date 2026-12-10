@@ -1,14 +1,17 @@
 <div class="container mt-4 bitacora-page">
         <div class="page-heading d-flex justify-content-between align-items-center mb-4">
           <h4 class="fw-bold" style="color: #055A1C;"><i class="fa-solid fa-clipboard-list me-2"></i>Bitácora de Movimientos</h4>
-          <button class="btn btn-outline-secondary fw-bold" style="font-size: 0.85rem;" (click)="regresarADashboard()"><i class="fa-solid fa-arrow-left me-2"></i>Regresar al Panel</button>
+          <div class="page-heading-actions">
+            <button type="button" class="btn panel-action" rc-actualizar-panel></button>
+            <button type="button" class="btn panel-action" (click)="regresarADashboard()"><i class="fa-solid fa-arrow-left me-2"></i>Regresar al Panel</button>
+          </div>
         </div>
 
         <div class="card shadow-sm border-0 rounded-4 bg-white" style="border: 1px solid #f4f4f4 !important;">
           <div class="card-body p-4">
             
             <div class="row g-3 align-items-end filtros-orden mb-1 p-3 rounded-3" style="background-color: #fafafa; border-left: 4px solid #055A1C;">
-            <rc-periodo [inicio]="fechaBitacora" [fin]="hasta" (limpiar)="textoBusquedaBitacora=tipoFiltro='';filtroSedeBitacora=0" (cambio)="fechaBitacora=$event[0];hasta=$event[1];cargarBitacora(1)"></rc-periodo>
+            <rc-periodo [inicio]="fechaBitacora" [fin]="hasta" (limpiar)="textoBusquedaBitacora=tipoFiltro=filtroModulo='';filtroSedeBitacora=0" (cambio)="fechaBitacora=$event[0];hasta=$event[1];cargarBitacora(1)"></rc-periodo>
               @if (usuarioSesion?.rol === 'Super Administrador') {
                 <div class="col-12 col-sm-6 col-md-2">
                   <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">FILTRAR POR SEDE</label>
@@ -22,12 +25,20 @@
           <label class="col-12 col-sm-6 col-md-2 small fw-semibold">Acción
             <select class="form-select" [(ngModel)]="tipoFiltro" (change)="cargarBitacora(1)">
               <option value="">Todas</option>
-              <option value="INSERT">Insert</option>
-              <option value="UPDATE">Update</option>
-              <option value="DELETE">Delete</option>
+              <option value="INSERT">Alta</option>
+              <option value="UPDATE">Cambio</option>
+              <option value="DELETE">Retiro</option>
             </select>
           </label>
-              <div class="col-12" [class.col-md-8]="usuarioSesion?.rol === 'Super Administrador'" [class.col-md-10]="usuarioSesion?.rol !== 'Super Administrador'">
+          <label class="col-12 col-sm-6 col-md-3 small fw-semibold">Módulo
+            <select class="form-select" [(ngModel)]="filtroModulo" (change)="cargarBitacora(1)">
+              <option value="">Todos los módulos</option>
+              @for (modulo of opcionesModulo; track modulo[0]) {
+                <option [value]="modulo[0]">{{ modulo[1] }}</option>
+              }
+            </select>
+          </label>
+              <div class="col-12 col-lg">
                 <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">BÚSQUEDA GLOBAL (FOLIO, EMPLEADO, ACCIÓN)</label>
                 <div class="d-flex flex-nowrap align-items-center gap-2 filter-search-controls">
                   <input type="text" class="form-control" style="flex: 1 1 150px; min-width: 110px;" placeholder="Folio, empleado o acción" [(ngModel)]="textoBusquedaBitacora" (keyup.enter)="cargarBitacora()">
@@ -53,6 +64,7 @@
                     <tr>
                       <th class="py-3" style="color: #055A1C;">Fecha / Hora</th>
                       <th class="py-3" style="color: #055A1C;">Empleado</th>
+                      <th class="py-3" style="color: #055A1C;">Módulo</th>
                       <th class="py-3 text-center" style="color: #055A1C;">Acción</th>
                       <th class="py-3" style="color: #055A1C;">Folio / ID</th>
                       <th class="py-3" style="color: #055A1C;">Valor Anterior</th>
@@ -68,18 +80,19 @@
   <small class="text-muted">{{ log.fecha | date:'dd/MM/yyyy' }}</small>
 </td>
                         <td class="fw-semibold text-dark">{{ log.empleado }}</td>
+                        <td>{{ nombreModulo(log.tabla) }}</td>
                         <td class="text-center">
                           <span class="badge" 
                                 [class.bg-info]="log.accion === 'UPDATE'"
                                 [class.bg-success]="log.accion === 'INSERT'"
-                                [class.bg-danger]="log.accion.includes('RESTAURADO')"
+                                [class.bg-danger]="log.accion === 'DELETE'"
                                 [style.background-color]="log.accion === 'UPDATE' ? '#055A1C' : ''">
-                            {{ log.accion }}
+                            {{ acciones[log.accion] || log.accion }}
                           </span>
                         </td>
                         <td><span class="font-monospace fw-bold" style="color: #055A1C;">{{ log.registroId }}</span></td>
-                        <td class="text-muted">{{ log.valorAnterior || 'N/A' }}</td>
-                        <td class="fw-bold" style="color: #055A1C;">{{ log.valorNuevo || 'N/A' }}</td>
+                        <td class="text-muted text-break" style="white-space: pre-line;">{{ detalle(log.valorAnterior) }}</td>
+                        <td class="text-break" style="white-space: pre-line; color: #055A1C;">{{ detalle(log.valorNuevo) }}</td>
                         <td class="text-center">
                           @if (log.puedeDeshacer) {
                             <button class="btn btn-sm btn-institutional-critical fw-semibold"
@@ -94,36 +107,15 @@
                     }
                     @if (registrosBitacora.length === 0) {
                       <tr>
-                        <td colspan="7" class="text-center py-5 text-muted">No hay movimientos encontrados para su búsqueda.</td>
+                        <td colspan="8" class="text-center py-5 text-muted">No hay movimientos encontrados para su búsqueda.</td>
                       </tr>
                     }
                   </tbody>
                 </table>
               </div>
 
-              @if (totalPaginas > 1) {
-                <nav class="mt-4">
-                  <ul class="pagination justify-content-center">
-                    <li class="page-item" [class.disabled]="paginaActual === 1">
-                      <button class="page-link" style="color: #055A1C;" (click)="cambiarPagina(paginaActual - 1)">Anterior</button>
-                    </li>
-                    @for (p of arregloPaginas; track p) {
-                      <li class="page-item" [class.active]="p === paginaActual">
-                        <button class="page-link"
-                                [style.background-color]="p === paginaActual ? '#055A1C' : '#fff'"
-                                [style.border-color]="p === paginaActual ? '#055A1C' : '#dee2e6'"
-                                [style.color]="p === paginaActual ? '#fff' : '#055A1C'"
-                                (click)="cambiarPagina(p)">
-                          {{ p }}
-                        </button>
-                      </li>
-                    }
-                    <li class="page-item" [class.disabled]="paginaActual === totalPaginas">
-                      <button class="page-link" style="color: #055A1C;" (click)="cambiarPagina(paginaActual + 1)">Siguiente</button>
-                    </li>
-                  </ul>
-                </nav>
-              }
+              <rc-paginacion etiqueta="Páginas de bitácora" [pagina]="paginaActual" [totalPaginas]="totalPaginas"
+                             (cambioPagina)="cambiarPagina($event)"></rc-paginacion>
             }
 
           </div>

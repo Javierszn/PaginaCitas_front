@@ -4,11 +4,12 @@ import { FormsModule } from '@angular/forms'; // <--- AQUÍ ESTÁ EL RESCATISTA
 import { Router, RouterModule } from '@angular/router';
 import { AlertService } from './alert.service';
 import { ApiService } from './api.service';
+import { ConfirmacionAccionComponent } from './confirmacion-accion';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule], // <--- Y AQUÍ LO DECLARAMOS
+  imports: [CommonModule, FormsModule, RouterModule, ConfirmacionAccionComponent],
   templateUrl: './app.html',
   styleUrls: ['./app.css']
 })
@@ -116,8 +117,8 @@ export class App implements OnInit, OnDestroy {
   }
 
   // El botón global del encabezado
-  irABuscarCita() { 
-    this.router.navigate(['/buscar']); 
+  irABuscarCita() {
+    void this.router.navigate(['/buscar'], { onSameUrlNavigation: 'reload' });
   }
 
   irAAccesoCitas() {

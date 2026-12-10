@@ -94,7 +94,21 @@
       <div class="text-center mb-5">
         <span class="badge bg-success mb-2 px-3 py-2 rounded-pill">Paso 2 de 4</span>
         <h3 class="fw-bold text-dark mt-2 green-line">Seleccione su Trámite</h3>
-        <p class="text-secondary mt-3 mb-1" style="font-size: 0.9rem;">Oficina: <strong class="text-dark">{{ sedeSeleccionada?.nombre }}</strong></p>
+        @if (soloTramitesForaneos) {
+          <div class="text-start mx-auto mt-4" style="max-width: 32rem;">
+            <label for="oficina-foranea" class="form-label fw-semibold">Oficina donde acudirá a su cita *</label>
+            <select id="oficina-foranea" class="form-select" required
+                    [ngModel]="sedeSeleccionada?.idSede ?? 0" (ngModelChange)="seleccionarSedeFisica($event)">
+              <option [ngValue]="0" disabled>Seleccione una oficina</option>
+              @for (sede of sedesFisicas; track sede.idSede) {
+                <option [ngValue]="sede.idSede">{{ sede.nombre }}</option>
+              }
+            </select>
+          </div>
+        }
+        @if (sedeSeleccionada && !soloTramitesForaneos) {
+          <p class="text-secondary mt-3 mb-1" style="font-size: 0.9rem;">Oficina: <strong class="text-dark">{{ sedeSeleccionada.nombre }}</strong></p>
+        }
         @if (sedeSeleccionada?.direccion) {
           <p class="text-secondary small mb-0"><i class="fa-solid fa-location-dot me-1"></i>{{ sedeSeleccionada.direccion }}</p>
         }
@@ -103,6 +117,11 @@
       <div class="row justify-content-center mt-4">
         <div class="col-lg-10">
           
+          @if (cargandoTramites) {
+            <p class="text-center text-secondary" role="status">Cargando trámites…</p>
+          } @else if (sedeSeleccionada && categorias.length === 0) {
+            <p class="text-center text-secondary">La oficina no tiene trámites disponibles.</p>
+          }
           @for (cat of categorias; track cat.idCategoria) {
             <div class="card shadow-sm border-0 rounded-4 mb-4 overflow-hidden bg-white" style="border: 1px solid #f4f4f4 !important; transition: all 0.3s ease;">
               
@@ -145,7 +164,12 @@
                             
                             <div class="col-md-4 text-md-end text-center d-flex flex-column justify-content-between h-100">
                               <div class="mb-3 mt-2">
-                                <span class="badge bg-success text-white px-3 py-2 fs-6 rounded-pill mb-2 shadow-sm">${{ tramite.costo }}</span>
+                                <span class="badge bg-success text-white px-3 py-2 fs-6 rounded-pill mb-2 shadow-sm">{{ (tramite.costo + (tramite.cuotaAdicional ?? 0)) | currency:'MXN':'$' }}</span>
+                                @if (tramite.cuotaAdicional > 0) {
+                                  <div class="small text-secondary mb-2">
+                                    Base {{ tramite.costo | currency:'MXN':'$' }} + trámite de enlace {{ tramite.cuotaAdicional | currency:'MXN':'$' }}
+                                  </div>
+                                }
                                 <span class="d-block text-muted fw-semibold" style="font-size: 0.75rem;"><i class="fa-regular fa-clock me-1"></i> Aprox. {{ tramite.duracionMinutos }} mins</span>
                               </div>
                               
@@ -179,6 +203,12 @@
         <span class="badge bg-success mb-2 px-3 py-2 rounded-pill">Paso 3 de 4</span>
         <h3 class="fw-bold text-dark mt-2 green-line">Datos del Solicitante</h3>
         <p class="text-secondary mt-3" style="font-size: 0.9rem;">Servicio: <strong class="text-success">{{ tramiteSeleccionado?.nombreTramite }}</strong></p>
+        @if (tramiteSeleccionado?.cuotaAdicional > 0) {
+          <p class="small text-secondary">
+            Base {{ tramiteSeleccionado.costo | currency:'MXN':'$' }} + trámite de enlace {{ tramiteSeleccionado.cuotaAdicional | currency:'MXN':'$' }} ·
+            <strong>Total {{ (tramiteSeleccionado.costo + tramiteSeleccionado.cuotaAdicional) | currency:'MXN':'$' }}</strong>
+          </p>
+        }
       </div>
 
       <div class="row justify-content-center">
@@ -192,29 +222,35 @@
               <ul style="margin-bottom: 0;">
                 <li><strong>El trámite es estrictamente personal.</strong> Deberá presentar Identificación Oficial (ID) vigente en ventanilla.</li>
                 <li><strong>PENALIZACIÓN:</strong> Si agenda y no asiste a su cita, el sistema lo bloqueará impidiendo nuevos trámites durante <strong>1 semana</strong>.</li>
-                <li>En caso de imprevistos, cancele o reprograme su cita en este portal hasta <strong>2 horas antes</strong>. Liberar su espacio evita la sanción.</li>
+                <li>En caso de imprevistos, cancele o reprograme su cita en este portal hasta <strong>2 horas antes</strong> para evitar la sanción.</li>
               </ul>
             </div>
 
             <div class="row">
               @if (esOtrosEstados) {
                 <div class="col-md-6 mb-3">
-                  <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">ESTADO DONDE RADICA *</label>
-                  <select class="form-select rounded-3" [(ngModel)]="ciudadano.estadoRegistro" style="font-size: 0.9rem;">
-                    <option value="" disabled selected>Seleccione estado...</option>
+                  <label for="estado-foraneo" class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">ESTADO DONDE RADICA *</label>
+                  <select id="estado-foraneo" class="form-select rounded-3" [(ngModel)]="ciudadano.estadoRegistro"
+                          (ngModelChange)="ciudadano.municipioRegistro = ''" style="font-size: 0.9rem;" required>
+                    <option value="" disabled>Seleccione estado...</option>
                     @for (estado of estadosRepublica; track estado) {
                       <option [value]="estado">{{ estado }}</option>
                     }
                   </select>
                 </div>
                 <div class="col-md-6 mb-3">
-                  <label class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">MUNICIPIO DE REGISTRO *</label>
-                  <select class="form-select rounded-3" [(ngModel)]="ciudadano.municipioRegistro" style="font-size: 0.9rem;">
-                    <option value="" disabled selected>Seleccione municipio...</option>
-                    @for (mun of municipiosRegistro; track mun) {
-                      <option [value]="mun">{{ mun }}</option>
-                    }
-                  </select>
+                  <label for="municipio-foraneo" class="form-label fw-bold text-secondary" style="font-size: 0.75rem;">MUNICIPIO DE REGISTRO *</label>
+                  @if (ciudadano.estadoRegistro === 'San Luis Potosí') {
+                    <select id="municipio-foraneo" class="form-select rounded-3" [(ngModel)]="ciudadano.municipioRegistro" style="font-size: 0.9rem;" required>
+                      <option value="" disabled>Seleccione municipio...</option>
+                      @for (mun of municipiosRegistro; track mun) {
+                        <option [value]="mun">{{ mun }}</option>
+                      }
+                    </select>
+                  } @else {
+                    <input id="municipio-foraneo" class="form-control rounded-3" [(ngModel)]="ciudadano.municipioRegistro"
+                           maxlength="100" placeholder="Escriba el municipio..." [disabled]="!ciudadano.estadoRegistro" style="font-size: 0.9rem;" required>
+                  }
                 </div>
               } @else {
                 <div class="col-12 mb-3">
@@ -290,7 +326,7 @@
             
             <button class="btn btn-success w-100 py-3 mt-3 rounded-pill fw-bold shadow-sm" style="font-size: 0.9rem;"
                     (click)="validarPasoDatos()" 
-                    [disabled]="!correoTieneFormatoValido() || !ciudadano.telefono || !ciudadano.municipioRegistro || (esOtrosEstados && !ciudadano.estadoRegistro)">
+                    [disabled]="!correoTieneFormatoValido() || !ciudadano.telefono || !ciudadano.municipioRegistro.trim() || (esOtrosEstados && !ciudadano.estadoRegistro)">
               CONTINUAR A FECHA Y HORA <i class="fa-solid fa-calendar-days ms-2"></i>
             </button>
           </div>
@@ -311,6 +347,12 @@
           <div class="text-center mb-4">
             <span class="badge bg-success mb-2 px-3 py-2 rounded-pill">Paso 4 de 4</span>
             <h3 class="fw-bold text-dark mt-2 green-line">Seleccione Fecha y Hora</h3>
+            @if (tramiteSeleccionado?.cuotaAdicional > 0) {
+              <p class="small text-secondary mt-3 mb-0">
+                Base {{ tramiteSeleccionado.costo | currency:'MXN':'$' }} + trámite de enlace {{ tramiteSeleccionado.cuotaAdicional | currency:'MXN':'$' }} ·
+                <strong>Total {{ (tramiteSeleccionado.costo + tramiteSeleccionado.cuotaAdicional) | currency:'MXN':'$' }}</strong>
+              </p>
+            }
           </div>
           
           <div class="row mt-4">
@@ -332,11 +374,16 @@
                          [class.empty]="dia.vacio" 
                          [class.disabled]="!dia.vacio && !dia.activo" 
                          [class.selected]="dia.seleccionado" 
+                         [class.cupo-extra-dia]="dia.extra"
+                         [attr.title]="dia.extra ? 'Día con cupos extra de Informes' : null"
                          (click)="seleccionarFecha(dia)">
                       {{ dia.dia }}
                     </div>
                   }
                 </div>
+                @if (hayDiasExtra) {
+                  <small class="d-block text-success mt-2"><i class="fa-solid fa-calendar-plus me-1" aria-hidden="true"></i>Días señalados con cupo extra</small>
+                }
                 @if (segundosReserva > 0) {
                   <div class="alert alert-warning d-flex align-items-center justify-content-between gap-2 mt-3 mb-0 py-2" role="status" aria-live="polite">
                     <span><i class="fa-regular fa-clock me-2"></i>Tiempo para elegir y confirmar el horario</span>
@@ -367,13 +414,15 @@
                   </div>
                 } @else {
                   <div class="d-flex flex-wrap gap-2 justify-content-start">
-                    @for (hora of horariosDisponibles; track hora) {
+                    @for (horario of horariosDisponibles; track $index) {
                       <button class="btn rounded-pill px-3 py-2 fw-semibold" 
-                              [class.btn-success]="horaSeleccionada === hora" 
-                              [class.btn-outline-secondary]="horaSeleccionada !== hora" 
-                              (click)="seleccionarHora(hora)"
+                              [class.btn-success]="indiceHorarioSeleccionado === $index"
+                              [class.btn-outline-secondary]="indiceHorarioSeleccionado !== $index"
+                              [attr.aria-pressed]="indiceHorarioSeleccionado === $index"
+                              (click)="seleccionarHora($index)"
                               style="font-size: 0.8rem;">
-                        {{ hora }}
+                        {{ horario.hora }}
+                        @if (horario.idCupoExtra) { <span class="badge bg-light border text-success ms-1">Extra</span> }
                       </button>
                     }
                   </div>
@@ -381,6 +430,9 @@
               </div>
             </div>
           </div>
+          @if (horaSeleccionada && idCupoExtraSeleccionado) {
+            <p class="text-center"><span class="badge text-bg-success">Cupo extra habilitado por Dirección</span></p>
+          }
           
           <!-- CONTENEDOR DEL CAPTCHA DE GOOGLE -->
           <div id="captcha-agendar" class="d-flex justify-content-center mb-3 mt-4"></div>
@@ -410,6 +462,15 @@
           <div class="p-4 rounded-3 mb-4" style="background-color: #f9f9f9; border: 1px dashed #ccc;">
             <p class="text-secondary fw-bold mb-1" style="font-size: 0.75rem;">SU NÚMERO DE FOLIO ES</p>
             <h2 class="display-6 fw-bold text-dark mb-0">{{ folioExito }}</h2>
+            @if (citaConsultada; as cita) {
+              @let cuota = cita.cuotaAdicional ?? 0;
+              @if (cuota > 0) {
+                <p class="small mt-3 mb-0">
+                  Base {{ cita.costo | currency:'MXN':'$' }} + trámite de enlace {{ cuota | currency:'MXN':'$' }} ·
+                  <strong>Total {{ (cita.costo + cuota) | currency:'MXN':'$' }}</strong>
+                </p>
+              }
+            }
           </div>
           
           <!-- BOTÓN DE DESCARGA PDF EN PANTALLA DE ÉXITO -->
@@ -428,28 +489,50 @@
     <dialog #dialogoAvisos class="aviso-global-modal" aria-label="Avisos del Registro Civil"
             (close)="detenerCarrusel()" (keydown)="navegarAvisos($event)">
       @if (avisos.length) {
-        <div class="aviso-contenido">
+        <div class="aviso-contenido" (pointerenter)="actualizarCursorAvisos($event, true)"
+             (pointerleave)="actualizarCursorAvisos($event, false)">
           <button type="button" class="btn-close aviso-cerrar" aria-label="Cerrar avisos" (click)="cerrarAvisoGlobal()"></button>
           <div class="aviso-visor" [class.aviso-visor-carrusel]="avisos.length > 1"
-               (wheel)="detenerCarrusel()" (touchstart)="detenerCarrusel()">
+               (touchstart)="actualizarToqueAvisos(true)" (touchend)="actualizarToqueAvisos(false)"
+               (touchcancel)="actualizarToqueAvisos(false)">
             @for (aviso of [avisos[indiceAviso]]; track aviso.idAviso) {
               @if (imagenNoDisponible) {
-                <p class="aviso-imagen-error">{{ aviso.titulo }} · Imagen no disponible</p>
+                <p class="aviso-estado" role="status">{{ aviso.titulo }} · Imagen no disponible</p>
               } @else {
-                <img class="aviso-imagen" [class.aviso-imagen-vertical]="avisoVertical"
-                     [src]="aviso.imagenUrl" [alt]="aviso.titulo" referrerpolicy="no-referrer"
-                     (load)="medirImagenAviso($event)" (error)="imagenNoDisponible=true">
+                <div class="aviso-lamina" [class.aviso-lamina-vertical]="avisoVertical">
+                  <img #imagenAviso class="aviso-imagen" [class.aviso-imagen-vertical]="avisoVertical"
+                       [class.aviso-imagen-cargada]="imagenAvisoCargada"
+                       [src]="aviso.imagenUrl" [alt]="aviso.titulo" referrerpolicy="no-referrer"
+                       (load)="medirImagenAviso(imagenAviso)" (error)="medirImagenAviso(imagenAviso, true)">
+                  @if (imagenAvisoCargada && aviso.enlaceUrl; as enlace) {
+                    <button type="button" class="aviso-enlace" [attr.aria-label]="'Abrir enlace del aviso: ' + aviso.titulo"
+                            (click)="confirmarEnlaceAviso(enlace)">
+                      <span class="aviso-enlace-indicador">Abrir enlace <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></span>
+                    </button>
+                  }
+                </div>
+                @if (!imagenAvisoCargada) {
+                  <p class="aviso-estado" role="status">Cargando aviso…</p>
+                }
               }
             }
           </div>
-          <footer class="aviso-pie" (pointerenter)="detenerCarrusel()">
+          <footer class="aviso-pie">
             @if (avisos.length > 1) {
               <nav class="aviso-paginacion" aria-label="Seleccionar aviso">
-                @for (aviso of avisos; track aviso.idAviso) {
-                  <button type="button" class="aviso-indicador" [attr.aria-current]="indiceAviso === $index ? 'true' : null"
-                          [attr.aria-label]="'Ver aviso ' + ($index + 1) + ' de ' + avisos.length"
-                          (focus)="detenerCarrusel()" (click)="seleccionarAviso($index)"></button>
-                }
+                <button type="button" class="aviso-flecha" aria-label="Aviso anterior" (click)="desplazarAviso(-1)">
+                  <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+                </button>
+                <div class="aviso-indicadores">
+                  @for (aviso of avisos; track aviso.idAviso) {
+                    <button type="button" class="aviso-indicador" [attr.aria-current]="indiceAviso === $index ? 'true' : null"
+                            [attr.aria-label]="'Ver aviso ' + ($index + 1) + ' de ' + avisos.length"
+                            (click)="seleccionarAviso($index)"></button>
+                  }
+                </div>
+                <button type="button" class="aviso-flecha" aria-label="Aviso siguiente" (click)="desplazarAviso(1)">
+                  <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                </button>
               </nav>
             }
             <button type="button" class="btn btn-success rounded-pill fw-bold aviso-continuar" autofocus (click)="cerrarAvisoGlobal()">
@@ -458,4 +541,9 @@
           </footer>
         </div>
       }
+    </dialog>
+    <dialog #dialogoEnlaceAviso class="aviso-dialogo-enlace" aria-label="¿Salir del portal de citas?" (close)="reanudarTrasEnlaceAviso()">
+      <rc-confirmacion-accion titulo="¿Salir del portal de citas?"
+                              mensaje="Vas a salir del portal de citas para abrir el enlace del aviso. ¿Deseas continuar?"
+                              (cancelar)="volverAlAviso()" (confirmar)="abrirEnlaceAviso()"></rc-confirmacion-accion>
     </dialog>

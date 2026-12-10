@@ -1,3 +1,5 @@
+export const ID_OTROS_ESTADOS = 5;
+
 /** Orden común para tarjetas y selectores: oficinas, Rioverde y al final Otros Estados. */
 export function ordenarSedesParaMostrar<T extends { idSede?: number | string; nombre?: string }>(sedes: T[] | null | undefined): T[] {
   const grupo = (sede: T): number => {

@@ -6,15 +6,6 @@
   min-width: 0;
 }
 
-.page-heading-actions {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: .55rem;
-}
-
 .panel-welcome-kicker {
   display: block;
   margin-bottom: .15rem;
@@ -51,33 +42,6 @@
   background: #fff;
 }
 
-.panel-action,
-.logout-action {
-  display: inline-flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: .15rem;
-  padding: .55rem .8rem;
-  border-radius: .65rem;
-  font-size: .84rem;
-  font-weight: 700;
-  white-space: nowrap;
-  transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
-}
-
-.panel-action {
-  border: 1px solid #b9cfbd;
-  background: #fff;
-  color: #055A1C;
-}
-
-.panel-action:hover {
-  border-color: #055A1C;
-  background: #f2f7f3;
-  color: #044a17;
-}
-
 .logout-action {
   padding-inline: 1rem;
   border: 1px solid #055A1C;
@@ -92,36 +56,6 @@
   background: #044a17;
   color: #fff;
   box-shadow: 0 4px 10px rgba(5, 90, 28, .2);
-}
-
-.page-heading-actions button:focus-visible {
-  outline: 3px solid rgba(138, 191, 63, .55);
-  outline-offset: 2px;
-}
-
-@media (max-width: 767.98px) {
-  .page-heading {
-    align-items: stretch !important;
-    flex-direction: column;
-  }
-
-  .page-heading-actions {
-    width: 100%;
-    justify-content: flex-start;
-  }
-
-  .page-heading-actions .panel-action,
-  .page-heading-actions .logout-action {
-    flex: 1 1 auto;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .notifications-action,
-  .panel-action,
-  .logout-action {
-    transition: none;
-  }
 }
 
 .personal-form > .col { min-width: 0; }
@@ -152,7 +86,7 @@
   font-weight: 600;
 }
 
-.personal-filtros > :first-child {
+.personal-filtros > :is(:first-child, .personal-acciones) {
   grid-column: 1 / -1;
 }
 
@@ -165,7 +99,85 @@
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, .9fr) minmax(0, .75fr) auto;
   }
 
-  .personal-filtros > :first-child {
+  .personal-filtros > :is(:first-child, .personal-acciones) {
     grid-column: auto;
+  }
+}
+
+.agenda-multiplicador { min-width: 0; }
+.agenda-multiplicador label { margin-bottom: 0; }
+.aviso-edicion {
+  width: min(34rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+}
+.aviso-edicion::backdrop { background: rgb(0 0 0 / 45%); }
+.aviso-edicion-vista { max-height: 180px; object-fit: contain; }
+
+.agenda-ayuda-control {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  overflow: visible;
+}
+
+.agenda-ayuda {
+  --agenda-ayuda-separacion: 8px;
+  position: absolute;
+  z-index: 20;
+  bottom: calc(100% + var(--agenda-ayuda-separacion));
+  left: 0;
+  width: 17rem;
+  max-width: calc(100vw - 24px);
+  padding: .75rem .85rem;
+  border: 1px solid #cbdace;
+  border-radius: .75rem;
+  background-color: #fff;
+  box-shadow: 0 8px 22px rgba(25, 56, 35, .16);
+  color: #273c30;
+  font-size: .82rem;
+  font-weight: 400;
+  line-height: 1.45;
+  visibility: hidden;
+}
+
+/* Mantiene el hover al cruzar el espacio entre el botón y el texto. */
+.agenda-ayuda::before {
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--agenda-ayuda-separacion);
+  content: '';
+}
+
+.agenda-ayuda::after {
+  position: absolute;
+  bottom: -5px;
+  left: clamp(12px, var(--agenda-ayuda-flecha, 16px), calc(100% - 12px));
+  width: 9px;
+  height: 9px;
+  border-right: 1px solid #cbdace;
+  border-bottom: 1px solid #cbdace;
+  background: inherit;
+  transform: translateX(-50%) rotate(45deg);
+  content: '';
+}
+
+.agenda-ayuda-abajo .agenda-ayuda {
+  top: calc(100% + var(--agenda-ayuda-separacion));
+  bottom: auto;
+}
+
+.agenda-ayuda-abajo .agenda-ayuda::before { inset: auto 0 100%; }
+
+.agenda-ayuda-abajo .agenda-ayuda::after {
+  top: -5px;
+  bottom: auto;
+  transform: translateX(-50%) rotate(225deg);
+}
+
+.agenda-ayuda-abierta .agenda-ayuda { visibility: visible; }
+
+@media (hover: hover) and (pointer: fine) {
+  .agenda-ayuda-control:not(.agenda-ayuda-cerrada):is(:hover, :focus-within) .agenda-ayuda {
+    visibility: visible;
   }
 }

@@ -58,14 +58,14 @@
             <div class="modal-body account-setup-body">
               <h5 id="recuperacion-titulo" class="fw-bold text-dark mb-3">Recuperar Contraseña</h5>
               <p class="text-secondary" style="font-size: 0.85rem;">Escribe tu usuario. Si se autoriza la recuperación, la contraseña temporal se enviará al correo registrado en tu cuenta.</p>
-              <input type="text" class="form-control mb-3 text-center" [(ngModel)]="usernameRecuperacion" name="usernameRecuperacion" aria-label="Nombre de usuario" autocomplete="username" placeholder="Su nombre de usuario">
+              <input type="text" class="form-control mb-3 text-center" [(ngModel)]="usernameRecuperacion" name="usernameRecuperacion" maxlength="50" aria-label="Nombre de usuario" autocomplete="username" placeholder="Su nombre de usuario">
               <div class="d-flex justify-content-center mb-3">
                 <div id="captcha-recuperacion" class="formulario-captcha"></div>
               </div>
               <button class="btn btn-success rounded-pill px-4 py-2 fw-bold w-100 mb-2" (click)="solicitarRecuperacion()" [disabled]="enviandoRecuperacion">
                 @if (enviandoRecuperacion) { Enviando... } @else { Enviar Solicitud }
               </button>
-              <button class="btn btn-link text-secondary w-100" (click)="cerrarModalRecuperacion()">Cancelar</button>
+              <button class="btn btn-link text-secondary w-100" (click)="cerrarModalRecuperacion()" [disabled]="enviandoRecuperacion">Cancelar</button>
             </div>
           </div>
         </div>

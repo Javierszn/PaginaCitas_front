@@ -6,23 +6,25 @@
         </button>
       </div>
       <div class="row justify-content-center">
-        <div class="col-md-8 col-lg-6 text-center card p-5 shadow-sm rounded-4 border-0 bg-white" style="border: 1px solid #f4f4f4 !important;">
+        <div class="col-md-8 col-lg-6 text-center card p-3 p-sm-5 shadow-sm rounded-4 border-0 bg-white" style="border: 1px solid #f4f4f4 !important;">
           <div class="icon-circle text-success rounded-circle d-inline-flex align-items-center justify-content-center mb-4 mx-auto" style="width: 70px; height: 70px; font-size: 1.8rem; background-color: rgba(5, 90, 28, 0.08);">
             <i class="fa-solid fa-magnifying-glass"></i>
           </div>
           <h4 class="fw-bold text-dark mb-3">Consultar Cita</h4>
-          <p class="text-secondary mb-4" style="font-size: 0.85rem;">Ingrese su número de folio (8 caracteres) para ver o cancelar su cita programada.</p>
+          <p class="text-secondary mb-4" style="font-size: 0.85rem;">
+            Ingrese su número de folio (8 caracteres) para ver o cancelar su cita programada.
+          </p>
           
-          <input type="text" class="form-control form-control-lg rounded-3 mb-4 text-center text-uppercase fw-bold" placeholder="Ej: 3A4F9B2C" [(ngModel)]="folioBusqueda" maxlength="8" aria-label="Folio de cita">
+          <input type="text" class="form-control form-control-lg rounded-3 mb-4 text-center text-uppercase fw-bold" placeholder="Ej: 3A4F9B2C" [(ngModel)]="folioBusqueda" maxlength="8" aria-label="Folio de cita" autocomplete="off" spellcheck="false" [readOnly]="cargandoConsulta">
           
           <!-- CONTENEDOR DEL CAPTCHA DE GOOGLE -->
-          <div id="captcha-buscar" class="d-flex justify-content-center mb-4"></div>
+          <div #captchaBuscar id="captcha-buscar" class="d-flex justify-content-center mb-4"></div>
 
           <button class="btn btn-success w-100 py-3 rounded-pill fw-bold shadow-sm" style="font-size: 0.9rem;" (click)="buscarCitaPorFolio()" [disabled]="!folioBusqueda || folioBusqueda.length < 8 || cargandoConsulta">
             @if (cargandoConsulta) {
               <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span> Buscando...
             } @else {
-              BUSCAR CITA <i class="fa-solid fa-arrow-right ms-2"></i>
+              BUSCAR CITA <i class="fa-solid fa-arrow-right ms-2" aria-hidden="true"></i>
             }
           </button>
         </div>
@@ -54,7 +56,10 @@
                 </span>
               </div>
               <div class="text-end">
-                <h3 class="fw-bold text-success mb-0">${{ citaConsultada?.costo }}</h3>
+                <h3 class="fw-bold text-success mb-0">{{ (citaConsultada.costo + (citaConsultada.cuotaAdicional ?? 0)) | currency:'MXN':'$' }}</h3>
+                @if (citaConsultada.cuotaAdicional > 0) {
+                  <small class="text-secondary">Base {{ citaConsultada.costo | currency:'MXN':'$' }} + trámite de enlace {{ citaConsultada.cuotaAdicional | currency:'MXN':'$' }}</small>
+                }
                 <small class="text-muted fw-bold" style="font-size: 0.75rem;">COSTO DEL TRÁMITE</small>
               </div>
             </div>
@@ -132,7 +137,7 @@
                     <div class="alert p-4 rounded-3 h-100 d-flex flex-column justify-content-between border-0 shadow-sm" style="background-color: #fdf3f4; border-left: 5px solid #E60064 !important;">
                       <div class="mb-3">
                         <h6 class="fw-bold mb-1" style="color: #E60064;"><i class="fa-solid fa-triangle-exclamation me-2"></i>¿Cancelar cita?</h6>
-                        <small class="text-dark" style="font-size: 0.8rem;">Si cancela, perderá este horario, liberará el espacio y tendrá que generar un folio nuevo desde cero.</small>
+                        <small class="text-dark" style="font-size: 0.8rem;">La cancelación es definitiva. No podrá recuperar el horario de este folio. Si aún necesita el trámite, puede buscar otro horario disponible.</small>
                       </div>
                       <button class="btn btn-institutional-critical rounded-pill fw-bold py-2 shadow-sm mt-auto" (click)="cancelarCita()">
                         <i class="fa-solid fa-trash me-2"></i> Cancelar Cita

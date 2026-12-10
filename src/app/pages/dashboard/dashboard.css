@@ -29,8 +29,6 @@
 }
 
 .dashboard-actions {
-  flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 0.5rem;
 }
 
@@ -57,33 +55,6 @@
   background: #f4f8f4;
 }
 
-.panel-action,
-.logout-action {
-  display: inline-flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: .15rem;
-  padding: .55rem .8rem;
-  border-radius: .65rem;
-  font-size: .84rem;
-  font-weight: 700;
-  white-space: nowrap;
-  transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
-}
-
-.panel-action {
-  border: 1px solid #b9cfbd;
-  background: #fff;
-  color: #055A1C;
-}
-
-.panel-action:hover {
-  border-color: #055A1C;
-  background: #f2f7f3;
-  color: #044a17;
-}
-
 .logout-action {
   padding-inline: 1rem;
   border: 1px solid #055A1C;
@@ -100,11 +71,6 @@
   box-shadow: 0 4px 10px rgba(5, 90, 28, .2);
 }
 
-.dashboard-actions button:focus-visible {
-  outline: 3px solid rgba(138, 191, 63, .55);
-  outline-offset: 2px;
-}
-
 @media (max-width: 767.98px) {
   .dashboard-header {
     align-items: stretch !important;
@@ -117,25 +83,10 @@
     line-height: 1.25;
     overflow-wrap: anywhere;
   }
-
-  .dashboard-actions {
-    width: 100%;
-    justify-content: flex-start;
-  }
-
-  .dashboard-actions > button:not(:first-child) {
-    flex: 1 1 auto;
-  }
-
-  .dashboard-actions > button:first-child {
-    flex: 0 0 auto;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .notifications-action,
-  .panel-action,
-  .logout-action {
+  .notifications-action {
     transition: none;
   }
 }
